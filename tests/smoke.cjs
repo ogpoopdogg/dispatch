@@ -513,7 +513,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await page.fill('#msg-q', '');
       await page.waitForFunction(() => document.querySelectorAll('#sheet .msg-co').length === 7);
       // Hold a chat: Archive / Delete menu; a quick tap still opens the chat
-      const holdCo = async (cid) => { const b = await page.locator(`#sheet .msg-co[data-cid=${cid}]`).boundingBox(); await page.mouse.move(b.x + 40, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await page.waitForSelector('.co-menu.open'); };
+      // The list redraws when the database changes (Undo, a new message); wait until the row stays the same element, or the hold lands on a row that is being replaced
+      const holdCo = async (cid) => { await page.waitForFunction((c) => { const el = document.querySelector(`#sheet .msg-co[data-cid=${c}]`); if (!el) return false; if (window.__holdEl !== el) { window.__holdEl = el; window.__holdAt = performance.now(); return false; } return performance.now() - window.__holdAt > 400; }, cid, { polling: 50 }); const b = await page.locator(`#sheet .msg-co[data-cid=${cid}]`).boundingBox(); await page.mouse.move(b.x + 40, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await page.waitForSelector('.co-menu.open'); };
       await holdCo('c1');
       assert.ok(await page.isVisible('#sheet [data-msgs-view=list]'), 'holding does not open the chat');
       assert.match(await page.textContent('.co-menu'), /Acme Supply[\s\S]*Archive[\s\S]*Delete/);
