@@ -31,9 +31,9 @@ const DEAD_TOKEN_CODES = new Set([
 ]);
 
 const { describeChange, describeMessage } = require('./alerts');
-const { reminderFor, inHours, localParts, TIME_ZONE } = require('./reminders');
+const { reminderFor, inHours, workingNow, localParts, TIME_ZONE } = require('./reminders');
 const { historyKey, missingKeys } = require('./history');
-const { customerAlertForRequest, customerAlertForMessage, recipientsFor, generalRecipients } = require('./customer');
+const { customerAlertForRequest, customerAlertForMessage, recipientsFor, generalRecipients, handOverTo } = require('./customer');
 const { isStaffEmail, emailKey, signUpRefusal } = require('./signup');
 
 /** Collects push tokens for staff (staff/<uid> === true), optionally for one person only. */
@@ -90,9 +90,23 @@ async function send(targets, { title, body, tag, data }) {
   }
 }
 
+/* Staff alerts only go out while dispatch is working: Settings > Work hours (dispatch_settings/reminders),
+   not on a Manitoba holiday or a day closed in Settings > Days closed. Anything that arrives outside them
+   is picked up by the queue reminder (remindQueue) once the day starts. */
+async function staffWorkingNow() {
+  const db = admin.database();
+  const now = Date.now();
+  const [settingsSnap, daySnap] = await Promise.all([
+    db.ref('dispatch_settings/reminders').once('value'),
+    db.ref(`shop_calendar/${localParts(now).date}`).once('value')
+  ]);
+  return workingNow(settingsSnap.val(), now, daySnap.val());
+}
+
 exports.notifyStaffOnRequest = onValueWritten('/requests/{id}', async (event) => {
   const msg = describeChange(event.data.before.val(), event.data.after.val());
   if (!msg) return;
+  if (!(await staffWorkingNow())) { logger.info(`Outside work hours: no alert for "${msg.title}"`); return; }
   const id = event.params.id;
   await send(await staffTokens(), {
     title: msg.title,
@@ -106,6 +120,7 @@ exports.notifyStaffOnRequest = onValueWritten('/requests/{id}', async (event) =>
 exports.notifyStaffOnMessage = onValueWritten('/messages/{id}', async (event) => {
   const after = event.data.after.val();
   if (!after || event.data.before.exists() || after.from !== 'customer') return;
+  if (!(await staffWorkingNow())) return; // outside work hours: it waits in Messages
   const db = admin.database();
   const company = after.company_id ? (await db.ref(`companies/${after.company_id}/name`).once('value')).val() : null;
   const msg = describeMessage(null, after, company);
@@ -288,10 +303,55 @@ exports.blockStaffEmailSignUp = beforeUserCreated(async (event) => {
 exports.notifyStaffOnDeletionRequest = onValueWritten('/deletion_requests/{uid}', async (event) => {
   const after = event.data.after.val();
   if (!after || event.data.before.exists()) return;
+  if (!(await staffWorkingNow())) return; // outside work hours: it waits in Settings
   await send(await staffTokens(), {
     title: 'Account deletion request',
     body: `${after.name || after.email || 'A customer'}${after.company_name ? ` (${after.company_name})` : ''} asked to delete their account. See Settings.`,
     tag: `delete-${event.params.uid}`,
     data: { kind: 'deletion' }
   });
+});
+
+/* Settings > Account deletion requests > Delete account in the dispatch app (staff only). Deletes the
+   customer's login and personal details: users/<uid>, their phone alert tokens and read marks, their place
+   in their company and the deletion request. An owner with coworkers hands the company to the coworker
+   who joined first. Pickups and messages they sent stay in the company's history (the pickup app says so
+   when they ask). POST with the staff member's sign-in token, body { uid }. */
+exports.deleteCustomerAccount = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return; }
+  const m = /^Bearer (.+)$/.exec(req.get('Authorization') || '');
+  if (!m) { res.status(401).json({ error: 'Sign in first' }); return; }
+  let staffUid;
+  try { staffUid = (await admin.auth().verifyIdToken(m[1])).uid; } catch (e) { res.status(401).json({ error: 'Sign in again' }); return; }
+  const db = admin.database();
+  if ((await db.ref(`staff/${staffUid}`).once('value')).val() !== true) { res.status(403).json({ error: 'Staff only' }); return; }
+  const uid = String((req.body && req.body.uid) || '');
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) { res.status(400).json({ error: 'Which account?' }); return; }
+  if ((await db.ref(`staff/${uid}`).once('value')).val() === true) { res.status(400).json({ error: 'That is a staff login. Remove it in the Firebase console instead.' }); return; }
+  const up = {};
+  const cid = (await db.ref(`users/${uid}/company_id`).once('value')).val();
+  let handedTo = null;
+  if (cid) {
+    const company = (await db.ref(`companies/${cid}`).once('value')).val();
+    const members = (company && company.members) || {};
+    if (members[uid]) {
+      up[`companies/${cid}/members/${uid}`] = null;
+      if (company.owner_uid === uid) {
+        const next = handOverTo(members, uid);
+        if (next) {
+          handedTo = next;
+          up[`companies/${cid}/owner_uid`] = next;
+          up[`companies/${cid}/members/${next}/role`] = 'owner';
+        }
+      }
+      // Nobody left: the old join code stops working, so nobody can join and see its history
+      if (!Object.keys(members).some((k) => k !== uid) && company.join_code) up[`join_codes/${company.join_code}`] = null;
+    }
+  }
+  Object.assign(up, { [`users/${uid}`]: null, [`customer_push/${uid}`]: null, [`customer_read/${uid}`]: null, [`deletion_requests/${uid}`]: null });
+  await db.ref().update(up);
+  let login = 'deleted';
+  try { await admin.auth().deleteUser(uid); } catch (e) { if (e.code === 'auth/user-not-found') login = 'already gone'; else throw e; }
+  logger.info('Customer account deleted', { uid, by: staffUid, company: cid || '', handedTo: handedTo || '' });
+  res.json({ ok: true, login, handedTo });
 });

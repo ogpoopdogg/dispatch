@@ -255,21 +255,46 @@ Platform**:
 
 1. Firebase console > Authentication > Settings > **Upgrade** (to Identity
    Platform). Existing users and sign-in methods carry over.
-2. Deploy: `firebase deploy --only functions`.
+2. Deploy it by name (never deploy all functions at once):
+   `npx --yes firebase-tools deploy --only functions:blockStaffEmailSignUp --project eandccourier-36fcc`
 3. Firebase console > Authentication > Settings > **Blocking functions** >
    check that `blockStaffEmailSignUp` is set for "Before account creation".
 
 To let one staff address make an account anyway, add this in the database:
 `config/ec_signup_allow/<email key> = true`, where the key is the email in
-lower case with its first `.` changed to `,` (for example
-`jane@ec,com`). Remove it once the account exists.
+lower case with every `.` changed to `,` (for example
+`jane,doe@ec,com` for jane.doe@ec.com). Remove it once the account exists.
 
 ### Deletion requests (`notifyStaffOnDeletionRequest`)
 
 Customers can ask for their account to be deleted from the customer app. The
 request appears in Settings > **Account deletion requests**, and staff phones
-get an alert. Delete the account by hand (Authentication > Users, and the
-customer's `users/<uid>` record), then tap **Done**.
+get an alert. Tap **Delete account** there. The `deleteCustomerAccount`
+function removes the login, the customer's `users/<uid>` record, their push
+and read records, and takes them out of their company. If they were the
+company admin, the person who joined next becomes admin. Pickup history stays.
+Then email the customer to say it is done.
+
+The same button is on Settings > **Customers** > a company > each person.
+
+### Work hours
+
+Settings > **Work hours** sets the hours and days dispatch works (6:30 AM to
+5:00 PM, Monday to Friday by default). Alarms, sounds and phone alerts for new
+pickups, messages and deletion requests only go off inside these hours, and
+never on a closed day. Outside them the jobs still arrive and wait in the
+queue. The **Queue reminders** switch below turns only the "still waiting"
+reminders off; it does not stop the other alerts.
+
+### Customers and Reports
+
+Settings > **Customers** lists every customer company. Staff can fix the
+company name and phone, make someone the admin, remove a person, delete an
+account, and put a company **on hold** (they can't send new pickups and see
+your note; messages still work).
+
+Settings > **Reports** shows each month's pickups per customer (sent,
+dispatched, cancelled, removed) and exports a CSV.
 
 ### Closed days
 
@@ -278,6 +303,12 @@ holidays are closed by default. Tap a day to close it (with a short note) or
 open it. The customer app reads this list right away.
 
 These Settings cards are part of `index.html`, so phones need the new APK.
+
+### Deploying the November 28 function changes
+
+One line, from the `dispatch` folder:
+
+`npx --yes firebase-tools deploy --only functions:blockStaffEmailSignUp,functions:notifyStaffOnRequest,functions:notifyStaffOnMessage,functions:notifyStaffOnDeletionRequest,functions:remindQueue,functions:deleteCustomerAccount --project eandccourier-36fcc`
 
 ## Changing things later
 

@@ -403,6 +403,7 @@ button.kpi:hover,button.kpi:active{background:var(--surface-2)}
 .msg.copied{animation:copied .6s ease}
 @keyframes copied{30%{transform:scale(.97);box-shadow:0 0 0 4px var(--yellow-ring)}}
 .msg-day{margin:10px 0 4px;text-align:center;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.msg-deleted{display:flex;align-items:center;justify-content:center;gap:6px;margin:10px 0;padding:6px 10px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);font-size:12px;font-weight:700;color:var(--ink-3);text-align:center}
 .msg-sep{display:flex;align-items:center;gap:8px;margin:6px 0 4px}
 .msg-sep::before,.msg-sep::after{content:'';flex:1;height:1px;background:var(--line)}
 .msg-sep .msg-ref{min-height:22px;font-size:12px;display:inline-flex;align-items:center}
@@ -2199,7 +2200,22 @@ body.layer-up .tab[data-tab=done][aria-current=page] .i{color:var(--ok)}
    alerts with sound + visuals, and copies the dispatch text.
    ========================================================= */
 const REPEAT_ALARM_MS = 20000;   // how often the alarm repeats until someone taps "Got it"
-const REMINDER_DEFAULTS = { enabled: true, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] }; // same as functions/reminders.js
+const REMINDER_DEFAULTS = { enabled: true, start: '06:30', end: '17:00', days: [1, 2, 3, 4, 5] }; // same as functions/reminders.js
+/* Whether dispatch is working right now: Settings > Work hours (dispatch_settings/reminders), not on a
+   holiday or a day closed in Days closed. Alarms, buzzes and notifications only sound then (the server's
+   phone alerts follow the same hours); the queue and its banner still show at any time. */
+function workingNow() {
+  const r = Object.assign({}, REMINDER_DEFAULTS, S.reminders || {});
+  const days = Array.isArray(r.days) ? r.days : Object.keys(r.days || {}).filter((k) => r.days[k]).map(Number);
+  const now = new Date();
+  const ds = localDateStr(now);
+  const st = dayState(ds);
+  if (st.closed) return false;
+  const set = (S.calendar || {})[ds];
+  if (!days.includes(now.getDay()) && !(set && set.closed === false)) return false;
+  const hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return hm >= r.start && hm < r.end;
+}
 const DONE_DAYS = 2;             // Done tab shows today and yesterday
 
 // Firebase loads in the background (deferred scripts) so the app can draw instantly from the last saved queue.
@@ -2852,14 +2868,14 @@ function refreshAlarm() {
   const keys = new Set(list.map(([id, r]) => alertKey(id, r)));
   const fresh = [...keys].some((k) => !lastAlarmKeys.has(k));
   lastAlarmKeys = keys;
-  if (fresh) {
+  if (fresh && workingNow()) {
     playChime('new');
     buzz([400, 150, 400, 150, 400]);
     systemNotify(list.length === 1 ? `New request #${first.ref_no}` : `${list.length} new requests`,
       list.length === 1 ? `${first.company_name || ''}: ${forText(first)}` : 'Open E&C Dispatch to see them.');
   }
   if (!alarmTimer) { // repeats are always on (loadSettings)
-    alarmTimer = setInterval(() => { if (unacked().length) { playChime('new'); buzz([300, 150, 300]); } }, REPEAT_ALARM_MS);
+    alarmTimer = setInterval(() => { if (unacked().length && workingNow()) { playChime('new'); buzz([300, 150, 300]); } }, REPEAT_ALARM_MS);
   }
   if (!titleTimer) {
     let on = false;
@@ -2994,6 +3010,7 @@ function sheetLift() {
 function _hideSheet() {
   if (!sheetOpen) return;
   sheetOpen = false;
+  if (typeof stopCustomers === 'function') stopCustomers(); // the Customers list only listens while it's open
   _hidePop();
   if (sheetResolver) { const r = sheetResolver; sheetResolver = null; r(false); }
   const el = $('#sheet');
@@ -3262,7 +3279,7 @@ function startListening() {
     S.cancelled = Object.fromEntries(Object.entries(all).filter(([, r]) => r.status === 'cancelled'));
     if (!firstCancelled) {
       Object.entries(S.cancelled).forEach(([id, c]) => {
-        if (!before[id]) { toast(`Request #${c.ref_no} was cancelled by ${c.company_name || 'the customer'}.`, 'error', 9000); playChime('cancel'); buzz([200, 100, 200]); }
+        if (!before[id]) { toast(`Request #${c.ref_no} was cancelled by ${c.company_name || 'the customer'}.`, 'error', 9000); if (workingNow()) { playChime('cancel'); buzz([200, 100, 200]); } }
       });
     }
     firstCancelled = false;
@@ -4671,7 +4688,12 @@ document.addEventListener('pointerdown', (e) => {
 function msgThread(rid, r) {
   if (!r || r.source === 'dispatcher') return '';
   const list = msgsFor(rid);
-  const bubbles = msgListHtml(list, r.company_name, false);
+  /* A chat deleted from Messages keeps its full history here, with a line where it was deleted
+     (dispatch_settings/msg_inbox/<customer>.cleared = time of the newest message then) */
+  const cut = r.company_id ? clearedAt(r.company_id) : 0;
+  const upto = cut ? list.filter(([, m]) => (m.at || 0) <= cut).length : 0;
+  const delLine = upto ? `<div class="msg-deleted">${icon('trash', 'sm')}Chat deleted from Messages${inboxOf(r.company_id).at ? ` ${esc(fmtDateTime(inboxOf(r.company_id).at))}` : ''}. Everything above is kept here only.</div>` : '';
+  const bubbles = upto ? msgListHtml(list.slice(0, upto), r.company_name, false) + delLine + msgListHtml(list.slice(upto), r.company_name, false) : msgListHtml(list, r.company_name, false);
   return `<section class="msgs" data-msgs="${esc(rid)}">
       <h3>${icon('chat', 'sm')}<span class="grow">Messages about #${esc(r.ref_no)}</span>${r.company_id ? `<button class="link-btn" type="button" data-act="open-msgs" data-cid="${esc(r.company_id)}" data-id="${esc(rid)}">All with ${esc(clampText(r.company_name || 'customer', 20))}</button>` : ''}</h3>
       ${bubbles || '<p class="msgs-empty">No messages yet. They show in the customer’s app.</p>'}
@@ -4703,8 +4725,7 @@ function onMessages(snap) {
     if (m && !(msgView === m.company_id && msgSheetOpen())) {
       msgAlert = { cid: m.company_id, rid: m.rid };
       const who = coName(m.company_id), ref = msgRef(m) ? ` about #${msgRef(m)}` : '';
-      playChime('new'); buzz([400, 150, 400]);
-      systemNotify(`Message from ${who}${ref}`, m.text, 'ec-msg');
+      if (workingNow()) { playChime('new'); buzz([400, 150, 400]); systemNotify(`Message from ${who}${ref}`, m.text, 'ec-msg'); }
     } else if (m) {
       // Their conversation is open: the reply is about what they just wrote, unless a reply is being typed
       const input = $('#sheet-body form[data-msg-form] [name=text]');
@@ -5121,7 +5142,7 @@ function coMenuDo(what) {
     if (what === 'unarchive') { setInbox(cid, keep(Object.assign({}, before, { archived: null }))); tick('Back in Messages'); return; }
     markCoSeen(cid); // archived or deleted chats don't count as new
     if (what === 'archive') { setInbox(cid, keep(Object.assign({}, before, { archived: c.last.at || Date.now(), by: S.user.uid }))); toast(`${name} archived`, 'info', 6000, { label: 'Undo', run: undo }); }
-    if (what === 'delete') { setInbox(cid, keep({ cleared: c.last.at || Date.now(), by: S.user.uid })); toast(`Chat with ${name} deleted`, 'info', 8000, { label: 'Undo', run: undo }); }
+    if (what === 'delete') { setInbox(cid, keep({ cleared: c.last.at || Date.now(), by: S.user.uid, at: Date.now() + serverOffset })); toast(`Chat with ${name} deleted`, 'info', 8000, { label: 'Undo', run: undo }); }
   };
   // The row slides away and the ones under it close up, then the list redraws
   if (row && !reduceMotion()) { row.style.height = `${row.offsetHeight}px`; void row.offsetHeight; row.classList.add('leaving'); setTimeout(go, 230); } else go();
@@ -6313,7 +6334,9 @@ async function ndCommit(r, status, to, text, by) {
   if (status === 'dispatched') Object.assign(rec, { dispatched_at: TS, dispatched_to: to || null, dispatched_by: (by && by.uid) || S.user.uid, dispatched_by_email: (by && by.email) || S.user.email || null });
   saveCustomers(r);
   rec.ref_no = await nextRefNo();
-  await ref.set(rec);
+  // ref_index/<number> = the request: the database refuses a number that's already taken (both apps write it)
+  await db.ref().update({ [`requests/${ref.key}`]: rec, [`ref_index/${rec.ref_no}`]: ref.key })
+    .catch((e) => (/permission[_ ]denied/i.test(String((e && (e.code || e.message)) || '')) ? ref.set(rec) : Promise.reject(e))); // rules from before 28 Nov 2026
   // Text typed over in the form: kept on this phone like an edit made on a card
   if (text) ref.once('value').then((snap) => {
     const v = snap.val();
@@ -7411,11 +7434,12 @@ function remindersSettings() {
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const order = [1, 2, 3, 4, 5, 6, 0];
   return `<section class="card">
-      <h2>${icon('bell')}Queue reminders</h2>
-      <p class="card-note">Every 10 minutes during these hours, phones get “Jobs waiting in queue: 25 min” while a job has waited 10 minutes or more. Not on holidays or on days closed in Days closed. Shared with every dispatcher.${S.remindersError ? ' <b style="color:var(--danger)">Couldn’t load: publish the updated Firebase rules.</b>' : ''}</p>
-      <div class="setting"><span class="grow">Reminders</span><span class="switch"><input type="checkbox" data-rem="enabled"${r.enabled !== false ? ' checked' : ''} aria-label="Queue reminders"><span></span></span></div>
+      <h2>${icon('bell')}Work hours</h2>
+      <p class="card-note">Alarms, buzzes and phone alerts only go off during these hours, not on holidays or days closed in Days closed. Anything that comes in outside them waits in the queue and Messages. Shared with every dispatcher.</p>
       <div class="rem-hours"><label>From<input type="time" data-rem="start" value="${esc(r.start)}"></label><label>To<input type="time" data-rem="end" value="${esc(r.end)}"></label></div>
       <div class="rem-days" role="group" aria-label="Days">${order.map((d) => `<button class="chip-btn" type="button" data-act="rem-day" data-day="${d}" aria-pressed="${(r.days || []).includes(d)}">${days[d]}</button>`).join('')}</div>
+      <p class="card-note" style="margin-top:12px">Queue reminders: every 10 minutes during work hours, phones get “Jobs waiting in queue: 25 min” while a job has waited 10 minutes or more.${S.remindersError ? ' <b style="color:var(--danger)">Couldn’t load: publish the updated Firebase rules.</b>' : ''}</p>
+      <div class="setting"><span class="grow">Queue reminders</span><span class="switch"><input type="checkbox" data-rem="enabled"${r.enabled !== false ? ' checked' : ''} aria-label="Queue reminders"><span></span></span></div>
     </section>`;
 }
 async function saveReminders(change) {
@@ -7423,7 +7447,7 @@ async function saveReminders(change) {
   if (next.start >= next.end) { toast('The end time has to be after the start time.', 'error'); refreshSettings(); return; }
   S.reminders = next;
   refreshSettings();
-  try { await db.ref('dispatch_settings/reminders').set(Object.assign(next, { updated_by: meName() })); toast('Reminder hours saved', 'ok'); }
+  try { await db.ref('dispatch_settings/reminders').set(Object.assign(next, { updated_by: meName() })); toast('Work hours saved', 'ok'); }
   catch (err) { toast(`Couldn’t save: ${deniedMsg(err)}`, 'error', 10000); }
 }
 /* How many staff phones get push alerts, from the alertCheck function (it can read every
@@ -7541,7 +7565,7 @@ function deletionSettings() {
   return `<section class="card">
       <h2>${icon('trash')}Account deletion requests${list.length ? `<em>${list.length}</em>` : ''}</h2>
       ${S.deletionsError ? '<p class="card-note"><b style="color:var(--danger)">Couldn’t load: publish the updated Firebase rules.</b></p>' : ''}
-      ${list.length ? `<p class="card-note">Firebase console → Authentication → search the email → Delete account. Then email them, and tap Done.</p>${list.map(([uid, r]) => `<div class="contact"><span class="grow"><b>${esc(r.name || r.email)}</b><small>${esc(r.email || '')}${r.company_name ? ` · ${esc(r.company_name)}` : ''}${r.phone ? ` · ${esc(formatPhone(r.phone))}` : ''}</small><small>Asked ${esc(fmtDateTime(r.at))}</small></span><button class="btn btn-secondary sm" type="button" data-act="del-done" data-uid="${esc(uid)}">Done</button></div>`).join('')}`
+      ${list.length ? `<p class="card-note">Delete account removes their login and personal details in one tap. Then email them. Done only takes the request off the list.</p>${list.map(([uid, r]) => `<div class="contact"><span class="grow"><b>${esc(r.name || r.email)}</b><small>${esc(r.email || '')}${r.company_name ? ` · ${esc(r.company_name)}` : ''}${r.phone ? ` · ${esc(formatPhone(r.phone))}` : ''}</small><small>Asked ${esc(fmtDateTime(r.at))}</small></span><span style="display:flex;gap:4px"><button class="btn btn-danger-soft sm" type="button" data-act="co-delete" data-uid="${esc(uid)}" data-name="${esc(r.name || r.email || '')}">Delete account</button><button class="btn btn-secondary sm" type="button" data-act="del-done" data-uid="${esc(uid)}">Done</button></span></div>`).join('')}`
     : '<p class="card-note">None. Customers ask from Account in the pickup app.</p>'}
     </section>`;
 }
@@ -7551,6 +7575,182 @@ async function deletionDone(uid) {
   try { await db.ref(`deletion_requests/${uid}`).remove(); toast('Marked as done.', 'ok'); }
   catch (err) { toast(`Couldn’t save: ${deniedMsg(err)}`, 'error', 10000); }
 }
+/* ---------------- Customers (companies/<id>) ----------------
+   Every Request Pickup company: fix its name or phone, remove someone, make someone else the admin, put it
+   on hold (no new pickups; messages still work), or delete a person's account. Loaded while the sheet is open. */
+const DELETE_ACCOUNT_URL = 'https://us-central1-eandccourier-36fcc.cloudfunctions.net/deleteCustomerAccount'; // functions/index.js
+let coList = null, coOff = null, coOpen = '', coQ = '';
+function openCustomers() {
+  coOpen = ''; coQ = '';
+  openSheet('Customers', '<div data-cos><p class="muted">Loading…</p></div>', null, true);
+  if (!coOff && db) {
+    const ref = db.ref('companies');
+    const cb = (snap) => { coList = snap.val() || {}; renderCustomers(); };
+    ref.on('value', cb, (err) => { const b = $('#sheet-body [data-cos]'); if (b) b.innerHTML = `<p class="notice-err">Couldn’t load customers: ${esc(deniedMsg(err))}</p>`; });
+    coOff = () => { ref.off('value', cb); coOff = null; };
+  } else renderCustomers();
+}
+function stopCustomers() { if (coOff) coOff(); coList = null; }
+const coMembers = (c) => Object.entries((c && c.members) || {}).sort((a, b) => (a[1].role === 'owner' ? -1 : b[1].role === 'owner' ? 1 : String(a[1].name || '').localeCompare(String(b[1].name || ''))));
+function renderCustomers() {
+  const box = $('#sheet-body [data-cos]');
+  if (!box) { stopCustomers(); return; }
+  if (!coList) return;
+  if (coOpen) { renderCustomer(box, coOpen); return; }
+  $('#sheet-title').textContent = 'Customers';
+  const q = coQ.trim().toLowerCase();
+  const all = Object.entries(coList).filter(([id, c]) => c && id !== 'dispatcher').sort((a, b) => String(a[1].name || '').localeCompare(String(b[1].name || '')));
+  const shown = q ? all.filter(([, c]) => [c.name, c.phone, ...coMembers(c).map(([, m]) => `${m.name || ''} ${m.email || ''} ${m.phone || ''}`)].some((v) => String(v || '').toLowerCase().includes(q))) : all;
+  box.innerHTML = `<div class="searchbox" style="margin-bottom:10px">${icon('search')}<input id="co-q" type="search" value="${esc(coQ)}" placeholder="Search a name, email or phone" aria-label="Search customers" autocomplete="off"></div>
+    <p class="card-note">${all.length} ${all.length === 1 ? 'customer' : 'customers'} in Request Pickup.</p>
+    <div class="list">${shown.map(([id, c]) => `<button class="row" type="button" data-act="co-open" data-cid="${esc(id)}"><span class="grow"><b>${esc(c.name || 'No name')}</b>${c.blocked ? ' <span class="chip bad">On hold</span>' : ''}<small>${coMembers(c).length} ${coMembers(c).length === 1 ? 'person' : 'people'}${c.phone ? ` · ${esc(formatPhone(c.phone))}` : ''}</small></span>${icon('chevron', 'sm')}</button>`).join('') || '<p class="msgs-empty">No match.</p>'}</div>`;
+}
+function renderCustomer(box, cid) {
+  const c = coList[cid];
+  if (!c) { coOpen = ''; renderCustomers(); return; }
+  $('#sheet-title').textContent = c.name || 'Customer';
+  const members = coMembers(c);
+  box.innerHTML = `<button class="link-btn" type="button" data-act="co-back" style="margin-bottom:10px">‹ All customers</button>
+    ${c.blocked ? `<div class="notice-err" style="margin-bottom:10px"><b>On hold.</b> They can’t send new pickups${c.blocked_note ? `: ${esc(c.blocked_note)}` : ''}. Messages still work.</div>` : ''}
+    <form data-co-form="${esc(cid)}">
+      <div class="field"><label for="co-name">Name</label><input id="co-name" maxlength="100" value="${esc(c.name || '')}" autocomplete="off"></div>
+      <div class="field"><label for="co-phone">Phone</label><input id="co-phone" type="tel" maxlength="30" value="${esc(c.phone || '')}" autocomplete="off"></div>
+      <button class="btn btn-primary block" type="submit">Save name and phone</button>
+    </form>
+    <h3 style="margin:18px 0 6px">People</h3>
+    ${members.map(([uid, m]) => `<div class="contact" style="flex-wrap:wrap"><span class="grow" style="min-width:180px"><b>${esc(m.name || m.email || uid)}</b>${m.role === 'owner' || c.owner_uid === uid ? ' <span class="chip ok">Admin</span>' : ''}<small>${esc([m.email, m.phone ? formatPhone(m.phone) : ''].filter(Boolean).join(' · '))}</small></span>
+      <span style="display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end">${c.owner_uid !== uid ? `<button class="btn btn-secondary sm" type="button" data-act="co-admin" data-cid="${esc(cid)}" data-uid="${esc(uid)}">Make admin</button><button class="btn btn-secondary sm" type="button" data-act="co-remove" data-cid="${esc(cid)}" data-uid="${esc(uid)}">Remove</button>` : ''}<button class="btn btn-danger-soft sm" type="button" data-act="co-delete" data-uid="${esc(uid)}" data-name="${esc(m.name || m.email || '')}">Delete account</button></span></div>`).join('') || '<p class="card-note">Nobody is in this company any more.</p>'}
+    <h3 style="margin:18px 0 6px">Pickups</h3>
+    ${c.blocked ? `<button class="btn btn-primary block" type="button" data-act="co-hold" data-cid="${esc(cid)}" data-on="0">Take off hold</button>`
+      : `<div class="field"><label for="co-hold-note">Why (they see this)</label><input id="co-hold-note" maxlength="120" placeholder="e.g. Account overdue" autocomplete="off"></div><button class="btn btn-danger block" type="button" data-act="co-hold" data-cid="${esc(cid)}" data-on="1">Put on hold</button>`}
+    <p class="card-note" style="margin-top:12px">Join code ${esc(c.join_code || '')}. Admins change it in their app.</p>`;
+}
+async function coSave(cid, change, done) {
+  try { await db.ref(`companies/${cid}`).update(change); toast(done, 'ok'); }
+  catch (err) { toast(`Couldn’t save: ${deniedMsg(err)}`, 'error', 10000); }
+}
+async function coAdmin(cid, uid) {
+  const c = coList && coList[cid]; if (!c) return;
+  const m = (c.members || {})[uid] || {};
+  const change = { owner_uid: uid, [`members/${uid}/role`]: 'owner' };
+  if (c.owner_uid && c.members && c.members[c.owner_uid]) change[`members/${c.owner_uid}/role`] = 'member';
+  await coSave(cid, change, `${m.name || m.email || 'They'} manage${m.name || m.email ? 's' : ''} ${c.name || 'the company'} now.`);
+}
+async function coRemove(cid, uid) {
+  const c = coList && coList[cid]; if (!c) return;
+  const m = (c.members || {})[uid] || {};
+  const name = m.name || m.email || 'this person';
+  const ok = await confirmSheet(`Remove ${esc(name)}?`, `They lose access to ${esc(c.name || 'the company')}’s pickups and contacts. Their login stays. Tell the admin to make a new join code if they shouldn’t rejoin.`, 'Remove', true);
+  if (ok) { await coSave(cid, { [`members/${uid}`]: null }, `${name} removed.`); openCustomers(); coOpen = cid; renderCustomers(); }
+}
+async function coSetHold(cid, on) {
+  const note = on ? (($('#co-hold-note') || {}).value || '').trim().slice(0, 120) : '';
+  await coSave(cid, on ? { blocked: true, blocked_note: note || null, blocked_at: TS, blocked_by: (S.user && S.user.email) || '' } : { blocked: null, blocked_note: null, blocked_at: null, blocked_by: null }, on ? 'On hold: no new pickups.' : 'Off hold.');
+}
+// Deletes a customer's login and personal details (deleteCustomerAccount function); their pickups stay
+async function deleteAccount(uid, name, back) {
+  const ok = await confirmSheet(`Delete ${esc(name || 'this account')}?`, 'Their login, name, phone and app settings are deleted for good, and they’re taken out of their company (an admin with coworkers hands it to the one who joined first). Pickups and messages they sent stay. This can’t be undone.', 'Delete account', true);
+  if (!ok) return;
+  const done = toast('Deleting…', 'info', 30000);
+  try {
+    const t = await auth.currentUser.getIdToken();
+    const res = await fetch(DELETE_ACCOUNT_URL, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ uid }) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || `Error ${res.status}`);
+    toast(`${name || 'The account'} is deleted${out.login === 'already gone' ? ' (the login was already gone)' : ''}. Email them to say it’s done.`, 'ok', 9000);
+    if (back) back();
+  } catch (err) {
+    toast(`Not deleted: ${(err && err.message) || err}. If this keeps happening, the deleteCustomerAccount function may need deploying (APP-SETUP.md).`, 'error', 12000);
+  } finally { done(); }
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'co-q') { coQ = e.target.value; const pos = e.target.selectionStart; renderCustomers(); const i = $('#co-q'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (er) { /* */ } } } });
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest && e.target.closest('form[data-co-form]');
+  if (!f) return;
+  e.preventDefault();
+  const name = $('#co-name', f).value.trim();
+  if (!name) { toast('Enter the name.', 'error'); return; }
+  coSave(f.dataset.coForm, { name: name.slice(0, 100), phone: $('#co-phone', f).value.trim().slice(0, 30) || null }, 'Saved.');
+});
+function customersSettings() {
+  return `<section class="card">
+      <h2>${icon('users')}Customers</h2>
+      <p class="card-note">Everyone using Request Pickup: fix a name, remove someone, change the admin, put a company on hold, or delete an account.</p>
+      <button class="btn btn-secondary block" type="button" data-act="customers">${icon('users', 'sm')}Manage customers</button>
+    </section>`;
+}
+
+/* ---------------- Reports ----------------
+   Pickups per customer for a month (by the day they were sent), and every pickup that month as a CSV
+   file for billing. Loaded from Firebase when the sheet opens. */
+let repMonth = '', repData = null;
+const monthKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+function monthBounds(key) { const [y, m] = key.split('-').map(Number); return { from: new Date(y, m - 1, 1).getTime(), to: new Date(y, m, 1).getTime() }; }
+const monthLabel = (key) => { const [y, m] = key.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('en-CA', { month: 'long', year: 'numeric' }); };
+function reportsSettings() {
+  return `<section class="card">
+      <h2>${icon('list')}Reports</h2>
+      <p class="card-note">Pickups per customer each month, and every pickup as a spreadsheet file for billing.</p>
+      <button class="btn btn-secondary block" type="button" data-act="reports">${icon('list', 'sm')}Open reports</button>
+    </section>`;
+}
+function openReports() {
+  if (!repMonth) repMonth = monthKey(new Date());
+  openSheet('Reports', '<div data-rep></div>', null, true);
+  renderReport();
+}
+async function renderReport() {
+  const box = $('#sheet-body [data-rep]');
+  if (!box) return;
+  const now = new Date();
+  const months = [0, 1, 2, 3, 4, 5].map((n) => monthKey(new Date(now.getFullYear(), now.getMonth() - n, 1)));
+  const chips = `<div class="sched-days" role="group" aria-label="Month">${months.map((k) => `<button class="chip-btn${k === repMonth ? ' on' : ''}" type="button" data-act="rep-month" data-m="${k}">${esc(monthLabel(k).split(' ')[0].slice(0, 3))}<small>${esc(k.slice(0, 4))}</small></button>`).join('')}</div>`;
+  box.innerHTML = `${chips}<p class="muted" style="margin-top:12px">Loading ${esc(monthLabel(repMonth))}…</p>`;
+  const key = repMonth;
+  const { from, to } = monthBounds(key);
+  try {
+    const snap = await db.ref('requests').orderByChild('created_at').startAt(from).endAt(to - 1).once('value');
+    if (key !== repMonth || !$('#sheet-body [data-rep]')) return;
+    repData = { key, rows: Object.entries(snap.val() || {}).map(([id, r]) => Object.assign({ id }, r)).sort((a, b) => (a.created_at || 0) - (b.created_at || 0)) };
+  } catch (err) { box.innerHTML = `${chips}<p class="notice-err">Couldn’t load: ${esc(deniedMsg(err))}</p>`; return; }
+  const by = {};
+  repData.rows.forEach((r) => {
+    const name = customerOf(r);
+    const b = by[name] || (by[name] = { name, sent: 0, dispatched: 0, cancelled: 0, removed: 0 });
+    b.sent++;
+    if (r.status === 'dispatched') b.dispatched++;
+    else if (r.status === 'cancelled') b.cancelled++;
+    else if (r.status === 'removed') b.removed++;
+  });
+  const list = Object.values(by).sort((a, b) => b.sent - a.sent || a.name.localeCompare(b.name));
+  const tot = list.reduce((t, b) => ({ sent: t.sent + b.sent, dispatched: t.dispatched + b.dispatched, cancelled: t.cancelled + b.cancelled, removed: t.removed + b.removed }), { sent: 0, dispatched: 0, cancelled: 0, removed: 0 });
+  const cell = 'style="text-align:right;padding:6px 4px"';
+  box.innerHTML = `${chips}
+    <p class="card-note" style="margin-top:12px"><b>${esc(monthLabel(key))}:</b> ${tot.sent} ${tot.sent === 1 ? 'pickup' : 'pickups'}, ${tot.dispatched} dispatched, ${tot.cancelled} cancelled by the customer, ${tot.removed} removed.</p>
+    ${list.length ? `<div style="overflow-x:auto"><table class="rep-table" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="text-align:left;padding:6px 4px">Customer</th><th ${cell}>Sent</th><th ${cell}>Dispatched</th><th ${cell}>Cancelled</th><th ${cell}>Removed</th></tr></thead>
+      <tbody>${list.map((b) => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px 4px">${esc(b.name)}</td><td ${cell}>${b.sent}</td><td ${cell}>${b.dispatched}</td><td ${cell}>${b.cancelled}</td><td ${cell}>${b.removed}</td></tr>`).join('')}</tbody></table></div>
+      <button class="btn btn-primary block" type="button" data-act="rep-export" style="margin-top:14px">${icon('send', 'sm')}Export ${esc(monthLabel(key))} (CSV)</button>`
+    : '<p class="msgs-empty">No pickups that month.</p>'}`;
+}
+const csvCell = (v) => { const t = String(v == null ? '' : v); return /[",\n\r]/.test(t) || /^[=+\-@]/.test(t) ? `"${t.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : t; };
+function reportCsv(rows) {
+  const head = ['Pickup #', 'Sent', 'Customer', 'Requested by', 'Status', 'Dispatched', 'Driver', 'When', 'Payment', 'Pickup name', 'Pickup address', 'Delivery name', 'Delivery address', 'Items', 'PO / ref', 'Driver notes'];
+  const lines = rows.map((r) => [r.ref_no, fmtDateTime(r.created_at), customerOf(r), (r.requested_by && r.requested_by.name) || '', r.status, r.dispatched_at ? fmtDateTime(r.dispatched_at) : '', r.dispatched_to || '',
+    r.when === 'scheduled' && r.scheduled_for ? r.scheduled_for : 'ASAP', r.payment === 'collect' ? 'Collect' : 'Prepaid', (r.pickup && r.pickup.name) || '', (r.pickup && r.pickup.address) || '',
+    (r.delivery && r.delivery.name) || '', (r.delivery && r.delivery.address) || '', [r.items_text, r.item_details].filter(Boolean).join('; '), r.po || '', r.notes || ''].map(csvCell).join(','));
+  return [head.join(','), ...lines].join('\r\n');
+}
+function reportExport() {
+  if (!repData || !repData.rows.length) return;
+  const csv = reportCsv(repData.rows);
+  const name = `ec-pickups-${repData.key}.csv`;
+  if (CAP && NativeShare) { NativeShare.share({ title: name, text: csv }).catch(() => {}); return; } // the phone app: share it to email, Drive, etc.
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
 function renderSettings() {
   checkReach();
   const st = S.settings;
@@ -7575,6 +7775,8 @@ function renderSettings() {
     ${remindersSettings()}
     ${calendarSettings()}
     ${deletionSettings()}
+    ${customersSettings()}
+    ${reportsSettings()}
     <section class="card">
       <h2>${icon('chat')}Quick replies<em>${quickList().length}</em></h2>
       <p class="card-note">One-tap answers to customers, under Messages in a request\u2019s Details. They show in the customer\u2019s app. Shared with every dispatcher.</p>
@@ -7743,6 +7945,16 @@ document.addEventListener('click', async (e) => {
     case 'cal-open': setCalDay(el.dataset.day, { closed: false }); break;
     case 'cal-reset': setCalDay(el.dataset.day, null); break;
     case 'del-done': deletionDone(el.dataset.uid); break;
+    case 'customers': openCustomers(); break;
+    case 'co-open': coOpen = el.dataset.cid; renderCustomers(); $('#sheet-body').scrollTop = 0; break;
+    case 'co-back': coOpen = ''; renderCustomers(); break;
+    case 'co-admin': coAdmin(el.dataset.cid, el.dataset.uid); break;
+    case 'co-remove': coRemove(el.dataset.cid, el.dataset.uid); break;
+    case 'co-hold': coSetHold(el.dataset.cid, el.dataset.on === '1'); break;
+    case 'co-delete': { const back = coOpen ? (() => { const c = coOpen; openCustomers(); coOpen = c; renderCustomers(); }) : null; deleteAccount(el.dataset.uid, el.dataset.name, back); break; }
+    case 'rep-export': reportExport(); break;
+    case 'reports': openReports(); break;
+    case 'rep-month': repMonth = el.dataset.m; renderReport(); break;
     case 'del-quick': delQuick(el.dataset.q); break;
     case 'day-board': openDayBoard(); break;
     case 'board-copy': boardCopy(); break;

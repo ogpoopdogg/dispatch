@@ -1313,6 +1313,36 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(p6.errors, []);
       await pg.close();
     }
+    // Customers page: hold a company, make someone admin; Reports: a month table and CSV
+    {
+      const data = JSON.parse(JSON.stringify(DATA));
+      data.companies.c2.members = { u2: { role: 'owner', name: 'Pat', email: 'pat@prairie.ca', joined_at: now - 9e6 }, u3: { role: 'member', name: 'Lee', email: 'lee@prairie.ca', joined_at: now - 1e6 } };
+      const p7 = await open(browser, base, { user: STAFF, data });
+      const pg = p7.page;
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.evaluate(() => openCustomers());
+      await pg.waitForSelector('#sheet-body [data-act=co-open][data-cid=c2]');
+      await pg.click('#sheet-body [data-act=co-open][data-cid=c2]');
+      await pg.waitForSelector('#sheet-body [data-act=co-admin][data-uid=u3]');
+      await pg.fill('#co-hold-note', 'Account overdue');
+      await pg.click('#sheet-body [data-act=co-hold][data-on="1"]');
+      await pg.waitForFunction(() => __fakeDb.get('companies/c2/blocked') === true);
+      assert.strictEqual(await pg.evaluate(() => __fakeDb.get('companies/c2/blocked_note')), 'Account overdue');
+      await pg.waitForSelector('#sheet-body [data-act=co-hold][data-on="0"]');
+      await pg.click('#sheet-body [data-act=co-admin][data-uid=u3]');
+      await pg.waitForFunction(() => __fakeDb.get('companies/c2/owner_uid') === 'u3' && __fakeDb.get('companies/c2/members/u2/role') === 'member');
+      await shot(pg, 'customers');
+      await pg.evaluate(() => closeSheet());
+      await pg.waitForFunction(() => !sheetOpen);
+      await pg.evaluate(() => openReports());
+      await pg.waitForSelector('#sheet-body [data-act=rep-export]');
+      assert.match(await pg.textContent('#sheet-body'), /Acme Supply/, 'this month’s customers in the report');
+      const csv = await pg.evaluate(() => reportCsv(repData.rows));
+      assert.match(csv, /Acme Supply/);
+      await shot(pg, 'reports');
+      assert.deepStrictEqual(p7.errors, []);
+      await pg.close();
+    }
     console.log('dispatch smoke test passed');
   } finally {
     await browser.close();
