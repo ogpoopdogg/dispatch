@@ -43,4 +43,12 @@ function generalRecipients(messages, members) {
   return list.length ? list : inCompany;
 }
 
-module.exports = { customerAlertForRequest, customerAlertForMessage, recipientsFor, generalRecipients };
+/** Who takes over a company when its owner's account is deleted: the coworker who joined first, or null if nobody is left. */
+function handOverTo(members, ownerUid) {
+  const rest = Object.entries(members || {}).filter(([uid, m]) => uid !== ownerUid && m);
+  if (!rest.length) return null;
+  rest.sort((a, b) => (Number(a[1].joined_at) || Infinity) - (Number(b[1].joined_at) || Infinity) || a[0].localeCompare(b[0]));
+  return rest[0][0];
+}
+
+module.exports = { customerAlertForRequest, customerAlertForMessage, recipientsFor, generalRecipients, handOverTo };

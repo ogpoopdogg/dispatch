@@ -2,7 +2,7 @@
 'use strict';
 
 const TIME_ZONE = 'America/Winnipeg'; // Brandon, MB
-const DEFAULTS = { enabled: true, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] }; // Mon–Fri, 8–5
+const DEFAULTS = { enabled: true, start: '06:30', end: '17:00', days: [1, 2, 3, 4, 5] }; // Mon–Fri, 6:30–5 (dispatch hours)
 const MIN_WAIT_MS = 10 * 60000; // a job only counts once it has waited 10 minutes
 
 /** Local date ("2026-10-28"), minutes since midnight and weekday (0 = Sunday) in Brandon. */
@@ -47,14 +47,19 @@ function closedDay(date, calendarDay) {
   if (calendarDay && calendarDay.closed) return true;
   return !!shopHolidays(Number(date.slice(0, 4)))[date];
 }
-// calendarDay: today's shop_calendar entry, or null
-function inHours(settings, now, calendarDay) {
+/* Whether dispatch is working now: the hours and days in Settings > Work hours (dispatch_settings/reminders),
+   not on a Manitoba holiday or a day closed in Settings > Days closed. Staff alerts only go out then.
+   calendarDay: today's shop_calendar entry, or null */
+function workingNow(settings, now, calendarDay) {
   const s = hoursFrom(settings);
-  if (s.enabled === false) return false;
   const t = localParts(now);
   if (closedDay(t.date, calendarDay)) return false;
   const workDay = s.days.includes(t.day) || !!(calendarDay && calendarDay.closed === false); // a weekend opened in Settings counts
   return workDay && t.minutes >= toMinutes(s.start) && t.minutes < toMinutes(s.end);
+}
+// The queue reminders: working hours, and the Reminders switch on
+function inHours(settings, now, calendarDay) {
+  return hoursFrom(settings).enabled !== false && workingNow(settings, now, calendarDay);
 }
 function fmtWait(ms) {
   const min = Math.max(1, Math.floor(ms / 60000));
@@ -68,10 +73,17 @@ function fmtWait(ms) {
 /** The reminder for the requests waiting now, or null. `pending` is requests with status "new". */
 function reminderFor(pending, settings, now = Date.now(), calendarDay = null) {
   if (!inHours(settings, now, calendarDay)) return null;
-  const today = localParts(now).date;
+  const t = localParts(now);
+  const today = t.date;
+  // A job booked for today on an earlier day has only been waiting since today's hours began
+  const dayStart = now - (t.minutes - toMinutes(hoursFrom(settings).start)) * 60000;
   const waiting = Object.values(pending || {}).filter((r) => r && r.status === 'new'
     && !(r.when === 'scheduled' && r.scheduled_for && r.scheduled_for > today)) // later days aren't in the queue yet
-    .map((r) => ({ r, since: Number(r.created_at) || now }));
+    .map((r) => {
+      const made = Number(r.created_at) || now;
+      const bookedEarlier = r.when === 'scheduled' && r.scheduled_for === today && made < dayStart;
+      return { r, since: bookedEarlier ? dayStart : made };
+    });
   if (!waiting.length) return null;
   waiting.sort((a, b) => a.since - b.since);
   const oldest = waiting[0];
@@ -85,4 +97,4 @@ function reminderFor(pending, settings, now = Date.now(), calendarDay = null) {
   };
 }
 
-module.exports = { reminderFor, inHours, hoursFrom, fmtWait, localParts, closedDay, shopHolidays, DEFAULTS, TIME_ZONE };
+module.exports = { reminderFor, inHours, workingNow, hoursFrom, fmtWait, localParts, closedDay, shopHolidays, DEFAULTS, TIME_ZONE };

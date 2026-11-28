@@ -513,7 +513,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await page.fill('#msg-q', '');
       await page.waitForFunction(() => document.querySelectorAll('#sheet .msg-co').length === 7);
       // Hold a chat: Archive / Delete menu; a quick tap still opens the chat
-      const holdCo = async (cid) => { const b = await page.locator(`#sheet .msg-co[data-cid=${cid}]`).boundingBox(); await page.mouse.move(b.x + 40, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await page.waitForSelector('.co-menu.open'); };
+      // The list redraws when the database changes (Undo, a new message); wait until the row stays the same element, or the hold lands on a row that is being replaced
+      const holdCo = async (cid) => { await page.waitForFunction((c) => { const el = document.querySelector(`#sheet .msg-co[data-cid=${c}]`); if (!el) return false; if (window.__holdEl !== el) { window.__holdEl = el; window.__holdAt = performance.now(); return false; } return performance.now() - window.__holdAt > 400; }, cid, { polling: 50 }); const b = await page.locator(`#sheet .msg-co[data-cid=${cid}]`).boundingBox(); await page.mouse.move(b.x + 40, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await page.waitForSelector('.co-menu.open'); };
       await holdCo('c1');
       assert.ok(await page.isVisible('#sheet [data-msgs-view=list]'), 'holding does not open the chat');
       assert.match(await page.textContent('.co-menu'), /Acme Supply[\s\S]*Archive[\s\S]*Delete/);
@@ -1311,6 +1312,36 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.evaluate(() => closeSheet());
       await pg.waitForFunction(() => !sheetOpen && document.querySelector('#dev-n').textContent === '1');
       assert.deepStrictEqual(p6.errors, []);
+      await pg.close();
+    }
+    // Customers page: hold a company, make someone admin; Reports: a month table and CSV
+    {
+      const data = JSON.parse(JSON.stringify(DATA));
+      data.companies.c2.members = { u2: { role: 'owner', name: 'Pat', email: 'pat@prairie.ca', joined_at: now - 9e6 }, u3: { role: 'member', name: 'Lee', email: 'lee@prairie.ca', joined_at: now - 1e6 } };
+      const p7 = await open(browser, base, { user: STAFF, data });
+      const pg = p7.page;
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.evaluate(() => openCustomers());
+      await pg.waitForSelector('#sheet-body [data-act=co-open][data-cid=c2]');
+      await pg.click('#sheet-body [data-act=co-open][data-cid=c2]');
+      await pg.waitForSelector('#sheet-body [data-act=co-admin][data-uid=u3]');
+      await pg.fill('#co-hold-note', 'Account overdue');
+      await pg.click('#sheet-body [data-act=co-hold][data-on="1"]');
+      await pg.waitForFunction(() => __fakeDb.get('companies/c2/blocked') === true);
+      assert.strictEqual(await pg.evaluate(() => __fakeDb.get('companies/c2/blocked_note')), 'Account overdue');
+      await pg.waitForSelector('#sheet-body [data-act=co-hold][data-on="0"]');
+      await pg.click('#sheet-body [data-act=co-admin][data-uid=u3]');
+      await pg.waitForFunction(() => __fakeDb.get('companies/c2/owner_uid') === 'u3' && __fakeDb.get('companies/c2/members/u2/role') === 'member');
+      await shot(pg, 'customers');
+      await pg.evaluate(() => closeSheet());
+      await pg.waitForFunction(() => !sheetOpen);
+      await pg.evaluate(() => openReports());
+      await pg.waitForSelector('#sheet-body [data-act=rep-export]');
+      assert.match(await pg.textContent('#sheet-body'), /Acme Supply/, 'this month’s customers in the report');
+      const csv = await pg.evaluate(() => reportCsv(repData.rows));
+      assert.match(csv, /Acme Supply/);
+      await shot(pg, 'reports');
+      assert.deepStrictEqual(p7.errors, []);
       await pg.close();
     }
     console.log('dispatch smoke test passed');

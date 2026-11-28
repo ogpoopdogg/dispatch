@@ -49,3 +49,9 @@ test('general message nobody asked: the whole company', () => {
 test('general message title has no pickup number', () => {
   assert.strictEqual(customerAlertForMessage(null, { from: 'dispatch', text: 'Closed weekends.', rid: 'general', ref_no: null }).title, 'Dispatch');
 });
+test('a deleted owner hands the company to the coworker who joined first', () => {
+  const { handOverTo } = require('./customer');
+  assert.strictEqual(handOverTo({ o: { role: 'owner', joined_at: 1 }, b: { joined_at: 30 }, a: { joined_at: 20 } }, 'o'), 'a');
+  assert.strictEqual(handOverTo({ o: { role: 'owner' } }, 'o'), null);
+  assert.strictEqual(handOverTo({ o: { role: 'owner' }, x: { role: 'member' } }, 'o'), 'x', 'no join time');
+});

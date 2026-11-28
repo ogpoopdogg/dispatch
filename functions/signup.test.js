@@ -20,6 +20,6 @@ test('look-alike domains are not staff', () => {
   assert.strictEqual(isStaffEmail('a@ec.com'), true);
 });
 test('email key matches the timeclock rules', () => {
-  assert.strictEqual(emailKey('New.Driver@ec.com'), 'new,driver@ec.com');
+  assert.strictEqual(emailKey('New.Driver@ec.com'), 'new,driver@ec,com');
   assert.strictEqual(emailKey('gil@ec.com'), 'gil@ec,com');
 });

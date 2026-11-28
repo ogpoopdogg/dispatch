@@ -6,8 +6,9 @@
 'use strict';
 
 const isStaffEmail = (email) => /@ec\.com$/i.test(String(email || '').trim());
-// The same key the timeclock rules use: lower case, the first "." turned into ","
-const emailKey = (email) => String(email || '').trim().toLowerCase().replace('.', ',');
+// The same key the timeclock rules use: lower case, every "." turned into "," (the rules' replace() changes
+// them all, and a database key can't hold a "."). new.driver@ec.com -> new,driver@ec,com
+const emailKey = (email) => String(email || '').trim().toLowerCase().replace(/\./g, ',');
 
 /** Why a new login is refused, or null to let it through. */
 function signUpRefusal(email, allowed) {
