@@ -85,6 +85,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.strictEqual(await page.locator('#queue-list .qrow').count(), 2, 'one button per waiting job');
     assert.strictEqual(await page.getAttribute('#queue-list .qrow >> nth=0', 'data-id'), 'r1', 'the oldest job at the top');
     assert.strictEqual(await page.locator('#queue-list .qrow.unseen').count(), 2, 'not opened yet: glowing');
+    assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('#queue-list .qrow.unseen')).backgroundImage), /rgba\(22, 163, 74/, 'and the whole row has a light green tint');
     assert.match(await page.textContent('#queue-list .qrow >> nth=0'), /(Sun|Mon|Tue|Wed|Thu|Fri|Sat) [A-Z][a-z]{2} \d+/, 'submitted day of the week on the button');
     assert.match(await page.textContent('#queue-list .qrow >> nth=0'), /Customer/, 'customer requests are labelled');
     // The numbers sit in the pinned top bar
