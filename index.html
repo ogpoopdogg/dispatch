@@ -2896,6 +2896,8 @@ async function sendTestPush() {
 }
 
 /* ---------------- Alarm loop ---------------- */
+// The app's own mic is listening (voice and MicNative are set further down, so read them carefully)
+function micListeningNow() { try { return !!(voice && MicNative); } catch (e) { return false; } }
 let alarmTimer = null;
 let titleTimer = null;
 let lastAlarmKeys = new Set();
@@ -2925,7 +2927,8 @@ function refreshAlarm() {
   const fresh = [...keys].some((k) => !lastAlarmKeys.has(k));
   lastAlarmKeys = keys;
   if (fresh && workingNow()) {
-    playChime('new');
+    // A listening mic keeps the phone's sound muted (MicPlugin): stop it, then sound the alarm once the sound is back
+    if (micListeningNow()) { voiceStop(); toast('Mic stopped: a new request came in.', 'info', 5000); setTimeout(() => playChime('new'), 900); } else playChime('new');
     buzz([400, 150, 400, 150, 400]);
     systemNotify(list.length === 1 ? `New request #${first.ref_no}` : `${list.length} new requests`,
       list.length === 1 ? `${first.company_name || ''}: ${forText(first)}` : 'Open E&C Dispatch to see them.');
@@ -4385,6 +4388,22 @@ function leaveCard(id) {
 }
 /* Schedule for later (queue card) and Send to queue (scheduled card): changes the request's day.
    The alert for its new state is marked seen first, so the dispatcher's own move doesn't sound the alarm. */
+/* Changes a job only while it's still waiting (status "new"), in one step on the server. If another phone sent it,
+   or the customer cancelled it, a moment ago, nothing is changed. Resolves true, or false (and says why). */
+function changeWaiting(id, change, refNo) {
+  return db.ref(`requests/${id}`).transaction((cur) => {
+    if (!cur) return cur; // not loaded yet: the server answers with the real job
+    if (cur.status !== 'new') return undefined; // no longer waiting: leave it
+    const next = Object.assign({}, cur, change);
+    Object.keys(next).forEach((k) => { if (next[k] === null) delete next[k]; });
+    return next;
+  }, undefined, false).then(({ committed, snapshot }) => {
+    const v = snapshot.val();
+    if (committed && v && Object.keys(change).every((k) => (v[k] == null ? null : v[k]) === change[k])) return true;
+    toast(goneText(v, refNo), 'error', 10000);
+    return false;
+  });
+}
 async function moveRequest(id, change, msg) {
   const r = readyToSend(id);
   if (!r) return;
@@ -4392,8 +4411,8 @@ async function moveRequest(id, change, msg) {
   acked.add(alertKey(id, Object.assign({}, r, change))); // kept once the list updates (saveAcked drops keys not in it yet)
   shownCards.delete(id);
   try {
-    await db.ref(`requests/${id}`).update(change);
-    toast(msg(r.ref_no), 'ok', 8000, { label: 'Undo', run: () => { acked.add(alertKey(id, Object.assign({}, r, was))); db.ref(`requests/${id}`).update(was).catch((err) => toast(friendlyError(err), 'error')); } });
+    if (!(await changeWaiting(id, change, r.ref_no))) return;
+    toast(msg(r.ref_no), 'ok', 8000, { label: 'Undo', run: () => { acked.add(alertKey(id, Object.assign({}, r, was))); changeWaiting(id, was, r.ref_no).catch((err) => toast(friendlyError(err), 'error')); } });
   } catch (err) { toast(`Couldn’t move it: ${friendlyError(err)}`, 'error', 10000); }
 }
 function askSchedule(id) {
@@ -4436,7 +4455,7 @@ function removeFromQueue(id) {
   acked.add(alertKey(id, r));
   saveAcked();
   leaveCard(id).then(() => {
-    db.ref(`requests/${id}`).update({ status: 'removed', removed_at: TS, removed_by: S.user.uid, removed_by_email: S.user.email || null })
+    changeWaiting(id, { status: 'removed', removed_at: Date.now() + serverOffset, removed_by: S.user.uid, removed_by_email: S.user.email || null }, r.ref_no)
       .catch((err) => {
         const denied = /permission[_ ]denied/i.test(String((err && (err.code || err.message)) || ''));
         toast(denied ? `#${r.ref_no} couldn\u2019t be removed: the Firebase rules don\u2019t allow it yet. Publish the updated rules, then try again.` : `#${r.ref_no} couldn\u2019t be removed: ${friendlyError(err)}`, 'error', 12000);
@@ -6416,8 +6435,7 @@ async function ndCommit(r, status, to, text, by) {
   saveCustomers(r);
   rec.ref_no = await nextRefNo();
   // ref_index/<number> = the request: the database refuses a number that's already taken (both apps write it)
-  await db.ref().update({ [`requests/${ref.key}`]: rec, [`ref_index/${rec.ref_no}`]: ref.key })
-    .catch((e) => (/permission[_ ]denied/i.test(String((e && (e.code || e.message)) || '')) ? ref.set(rec) : Promise.reject(e))); // rules from before 28 Nov 2026
+  await db.ref().update({ [`requests/${ref.key}`]: rec, [`ref_index/${rec.ref_no}`]: ref.key });
   // Text typed over in the form: kept on this phone like an edit made on a card
   if (text) ref.once('value').then((snap) => {
     const v = snap.val();
@@ -7644,7 +7662,9 @@ document.addEventListener('submit', (e) => {
   const f = e.target.closest && e.target.closest('form[data-cal-close]');
   if (!f) return;
   e.preventDefault();
-  setCalDay(f.dataset.calClose, { closed: true, note: $('#cal-note', f).value.trim().slice(0, 80) || 'Closed' });
+  // No reason typed: no note saved (customers then see "Closed until …", not "Closed for Closed")
+  const note = $('#cal-note', f).value.trim().slice(0, 80);
+  setCalDay(f.dataset.calClose, note ? { closed: true, note } : { closed: true });
 });
 
 /* ---------------- Account deletion requests (deletion_requests/<uid>) ----------------
@@ -7730,7 +7750,7 @@ async function coRemove(cid, uid) {
   const c = coList && coList[cid]; if (!c) return;
   const m = (c.members || {})[uid] || {};
   const name = m.name || m.email || 'this person';
-  const ok = await confirmSheet(`Remove ${esc(name)}?`, `They lose access to ${esc(c.name || 'the company')}’s pickups and contacts. Their login stays. Tell the admin to make a new join code if they shouldn’t rejoin.`, 'Remove', true);
+  const ok = await confirmSheet(`Remove ${name}?`, `They lose access to ${esc(c.name || 'the company')}’s pickups and contacts. Their login stays. Tell the admin to make a new join code if they shouldn’t rejoin.`, 'Remove', true);
   if (ok) { await coSave(cid, { [`members/${uid}`]: null }, `${name} removed.`); openCustomers(); coOpen = cid; renderCustomers(); }
 }
 async function coSetHold(cid, on) {
@@ -7739,7 +7759,7 @@ async function coSetHold(cid, on) {
 }
 // Deletes a customer's login and personal details (deleteCustomerAccount function); their pickups stay
 async function deleteAccount(uid, name, back) {
-  const ok = await confirmSheet(`Delete ${esc(name || 'this account')}?`, 'Their login, name, phone and app settings are deleted for good, and they’re taken out of their company (an admin with coworkers hands it to the one who joined first). Pickups and messages they sent stay. This can’t be undone.', 'Delete account', true);
+  const ok = await confirmSheet(`Delete ${name || 'this account'}?`, 'Their login, name, phone and app settings are deleted for good, and they’re taken out of their company (an admin with coworkers hands it to the one who joined first). Pickups and messages they sent stay. This can’t be undone.', 'Delete account', true);
   if (!ok) return;
   const done = toast('Deleting…', 'info', 30000);
   try {
