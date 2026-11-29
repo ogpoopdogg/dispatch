@@ -1644,6 +1644,8 @@ button.kp-mini{cursor:pointer}
 /* Not opened yet: green glow that pulses */
 .qrow.unseen{border-color:#16a34a;animation:qrIn .32s var(--out) both,qrGlow 1.5s ease-in-out infinite;animation-delay:calc(var(--i) * 35ms),0s}
 .qrow.calm{animation:none}
+/* New (not tapped yet): the whole row has a light green tint, gone once it's opened (Justin) */
+.qrow.unseen{background:linear-gradient(rgba(22,163,74,.13),rgba(22,163,74,.13)),var(--surface)}
 .qrow.unseen.calm{animation:qrGlow 1.5s ease-in-out infinite}
 @keyframes qrGlow{0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,.55),0 0 10px 0 rgba(22,163,74,.35)}50%{box-shadow:0 0 0 5px rgba(22,163,74,0),0 0 18px 3px rgba(22,163,74,.55)}}
 .qr-top{display:flex;align-items:center;gap:8px;min-width:0}
