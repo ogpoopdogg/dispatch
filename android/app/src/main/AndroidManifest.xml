@@ -53,5 +53,13 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Texts drivers straight from the app (asked for the first time it's used) -->
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- The mic (MicPlugin.java). Declared here so it doesn't depend on the old speech-recognition plugin's manifest -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries>
+        <!-- Lets the app find the phone's speech engine (Android 11+) -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 </manifest>

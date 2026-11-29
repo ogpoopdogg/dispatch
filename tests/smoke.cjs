@@ -145,6 +145,10 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await page.waitForSelector('#queue-list .job.full[data-id=r9]');
     assert.match(await page.textContent('#queue-list .src-band'), /made by Dana/);
     await page.click('#queue-kpis .kp-wait', { force: true });
+    // Remove from queue just after another phone sent it: the job is left as sent
+    await page.evaluate(() => { window.__fakeDb.put('requests/r9/status', 'dispatched'); window.__fakeDb.put('requests/r9/dispatched_to', 'Mike'); removeFromQueue('r9'); });
+    await page.waitForSelector('.toast:has-text("#1209 was already sent to Mike")');
+    assert.strictEqual(await page.evaluate(() => window.__fakeDb.get('requests/r9/status')), 'dispatched', 'Remove leaves a job another phone sent');
     await page.evaluate(() => window.__fakeDb.put('requests/r9', null));
     await page.waitForFunction(() => document.querySelectorAll('#queue-list .qrow').length === 2);
     // Bottom bar: Messages, Done, Map, Today, Dispatch (Queue and Scheduled live in the numbers bar at the top)
