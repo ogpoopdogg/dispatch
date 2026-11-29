@@ -1057,12 +1057,17 @@ body:not(.voice-on) [data-nd] input:not([type=number]):focus,body:not(.voice-on)
 .nd-dots{min-height:52px;padding:0;color:var(--ink)}
 .nd-dots .i{width:24px;height:24px}
 .btn.nd-dots.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.nd-more{margin-bottom:8px;animation:riseIn var(--t) var(--out)}
-.nd-more-list{display:grid;gap:6px;margin-bottom:8px}
-.nd-more-list button{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);color:var(--ink);font:inherit;font-size:15px;font-weight:700;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.nd-more-list button:active{background:var(--surface-3)}
-.nd-more-list button .i{flex:none;width:22px;height:22px;color:var(--ink-2)}
-.nd-more-list small{display:block;font-size:12.5px;font-weight:500;color:var(--ink-2);margin-top:1px}
+/* ⋯ menu: a yellow-edged card that pops up over the Send bar, so its two choices can't be missed */
+.nd-more{margin-bottom:8px;padding:8px;border:2px solid var(--yellow);border-radius:16px;background:var(--surface);box-shadow:0 0 0 4px var(--yellow-soft),0 14px 30px -10px rgba(0,0,0,.4);transform-origin:100% 100%;animation:ndMoreIn .26s var(--spring)}
+@keyframes ndMoreIn{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+.nd-more-h{margin:0 4px 6px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.nd-more-list{display:grid;gap:6px}
+.nd-more-list button{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:7px 12px 7px 8px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:16px;font-weight:800;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nd-more-list button:active{background:var(--yellow-soft);border-color:var(--yellow-line)}
+.nd-more-list button>span{flex:1;min-width:0}
+.nd-more-list button .i{flex:none;width:20px;height:20px;padding:9px;box-sizing:content-box;border-radius:10px;background:var(--yellow);color:#000;stroke-width:2.3}
+.nd-more-list button .i.go{width:18px;height:18px;padding:0;background:none;color:var(--ink-3)}
+.nd-more-list small{display:block;font-size:13px;font-weight:550;color:var(--ink-2);margin-top:1px}
 .nd-more-note{font-size:12px;color:var(--ink-3);margin:4px 2px 0}
 /* A missing box shakes and turns red */
 .shake{animation:shake .42s cubic-bezier(.36,.07,.19,.97)}
@@ -1902,6 +1907,10 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 .td-t{display:flex;justify-content:space-between;gap:4px;font-size:12px;font-weight:700;color:var(--ink-3)}
 .td-t{white-space:nowrap}.td-no{font-size:11.5px;font-weight:800;color:var(--ink-3)}
 .td-r{font-size:13px;font-weight:700;line-height:1.3}
+/* Who it went to, at the bottom of each job, so it still shows once the column's name has scrolled away */
+.td-drv{display:flex;align-items:center;gap:4px;margin-top:3px;padding-top:4px;border-top:1px dashed var(--line);font-size:12px;font-weight:800;color:#6d28d9;min-width:0}
+.td-drv .i{width:12px;height:12px;flex:none}
+.td-drv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .td-none{font-size:13px;color:var(--ink-3)}
 /* The bottom bar stays in sight over Messages and other sheets (not while typing a message) */
 body.head-up .tabbar{z-index:65}
@@ -1979,6 +1988,11 @@ body.mic-ok .nd-mic-gap{display:none}
 body.layer-up .tab[aria-current=page] .ti{background:none!important;box-shadow:none!important;transform:none!important;animation:none!important}
 body.layer-up .tab[aria-current=page]{color:var(--ink-3)}
 body.layer-up .tab[data-tab=done][aria-current=page] .i{color:var(--ok)}
+/* Messages or a job open over Today or Map: the button's purple or teal pill goes, so its icon goes back
+   to purple or teal too, instead of staying white on the white bar (Justin) */
+body.layer-up .tab[data-tab=today][aria-current=page] .i{color:#7c3aed}
+body.layer-up .tab[data-tab=map][aria-current=page] .i{color:#0d9488}
+body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,#7048e8)}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0"/></symbol>
@@ -2457,7 +2471,7 @@ function saveAcked() {
 const isQuiet = (r) => r.source === 'dispatcher' && (r.when !== 'scheduled' || isFuture(r) || r.scheduled_for === localDateStr(new Date(r.created_at || 0)));
 function ackQuiet() { Object.entries(S.pending).forEach(([id, r]) => { if (isQuiet(r)) acked.add(alertKey(id, r)); }); }
 const unacked = () => Object.entries(S.pending).filter(([id, r]) => !acked.has(alertKey(id, r)));
-function ack(id) { markSeen(id); const r = S.pending[id]; if (!r || acked.has(alertKey(id, r))) return; acked.add(alertKey(id, r)); saveAcked(); refreshAlarm(); renderAll(); }
+function ack(id) { markSeen(id); clearAlert(`request-${id}`); const r = S.pending[id]; if (!r || acked.has(alertKey(id, r))) return; acked.add(alertKey(id, r)); saveAcked(); refreshAlarm(); renderAll(); }
 function ackAll() { Object.entries(S.pending).forEach(([id, r]) => { acked.add(alertKey(id, r)); markSeen(id); }); saveAcked(); refreshAlarm(); renderAll(); }
 
 /* ---------------- Edited dispatch text (kept for DONE_DAYS) ----------------
@@ -2827,6 +2841,38 @@ async function removePushToken() {
   if (!pushToken || !u) return;
   try { await db.ref(`push_tokens/${u.uid}/${pushKey(pushToken)}`).remove(); } catch (e) { /* ignore */ }
 }
+/* Phone alerts go away once what they were about has been seen in the app, not only when the alert
+   itself is tapped (Justin). Each alert carries the tag the Cloud Function gave it (functions/index.js):
+   request-<id>, msg-<company id>, queue-reminder, delete-<uid>. */
+async function clearAlerts(match) {
+  if (!Push || !S.user) return;
+  try {
+    const { notifications } = await Push.getDeliveredNotifications();
+    const gone = (notifications || []).filter((n) => n && n.tag && match(String(n.tag)));
+    if (gone.length) await Push.removeDeliveredNotifications({ notifications: gone.map((n) => ({ id: n.id, tag: n.tag })) });
+  } catch (e) { /* an older phone app without these calls: the alerts stay until tapped */ }
+}
+const clearAlert = (tag) => clearAlerts((t) => t === tag);
+// Alerts for things already dealt with: a job opened, sent or taken off the queue (on this phone or another),
+// a customer's messages read, an empty queue, a deletion request handled
+var alertSyncT = 0; // var: renderAll can run before this line on the way in
+function syncAlerts() {
+  if (!Push || alertSyncT) return;
+  alertSyncT = setTimeout(() => {
+    alertSyncT = 0;
+    if (!S.user || !S.loaded || S.fromCache || document.visibilityState !== 'visible') return;
+    clearAlerts((t) => {
+      let m = /^request-(.+)$/.exec(t);
+      if (m) { const r = S.pending[m[1]]; return r ? acked.has(alertKey(m[1], r)) : !cancelledReq(m[1]); }
+      m = /^msg-(.+)$/.exec(t);
+      if (m) return msgReadReady && !coUnread(m[1]);
+      if (t === 'queue-reminder') return !queueList().length || S.tab === 'queue'; // the queue is on screen
+      m = /^delete-(.+)$/.exec(t);
+      if (m) return !!S.deletions && !S.deletions[m[1]];
+      return false;
+    });
+  }, 1500);
+}
 async function signOut() {
   if (!auth) return;
   await removePushToken(); // stop alerts to this phone while signed out
@@ -2972,6 +3018,7 @@ function openSheet(title, html, onMount, tall) {
   else $('#sheet').style.removeProperty('--sheet-kb');
   $('#sheet').classList.toggle('ndv', tall === 'mid');
   _hidePop();
+  if (sheetOpen && ndOpen() && !/\bdata-nd[\s>]/.test(html)) ndForget(); // New dispatch swapped for another sheet
   $('#sheet-title').textContent = title;
   $('#sheet-back').hidden = true;
   $('#sheet-sub').hidden = true;
@@ -3009,6 +3056,7 @@ function sheetLift() {
 }
 function _hideSheet() {
   if (!sheetOpen) return;
+  if (ndOpen()) ndForget(); // leaving New dispatch: it starts empty next time
   sheetOpen = false;
   if (typeof stopCustomers === 'function') stopCustomers(); // the Customers list only listens while it's open
   _hidePop();
@@ -3188,9 +3236,12 @@ function loadHistory() {
 }
 const moreReq = (id, kind) => S.more && S.more.items[id] && S.more.items[id].kind === kind ? S.more.items[id].r : null;
 const chReq = (id, status) => (CH.items && CH.items[id] && CH.items[id].status === status ? CH.items[id] : null);
-const doneReq = (id) => S.done[id] || (S.hist && S.hist.done[id]) || moreReq(id, 'done') || chReq(id, 'dispatched');
-const cancelledReq = (id) => S.cancelled[id] || (S.hist && S.hist.cancelled[id]) || moreReq(id, 'cancelled') || chReq(id, 'cancelled');
-const removedReq = (id) => S.removed[id] || (S.hist && S.hist.removed[id]) || moreReq(id, 'removed') || chReq(id, 'removed');
+// Older jobs read for Today's other days (hold Yesterday), or fetched on their own when opened (openDetails)
+const peeked = {};
+const peekReq = (id, status) => (peeked[id] && peeked[id].status === status ? peeked[id] : null);
+const doneReq = (id) => S.done[id] || (S.hist && S.hist.done[id]) || moreReq(id, 'done') || chReq(id, 'dispatched') || peekReq(id, 'dispatched');
+const cancelledReq = (id) => S.cancelled[id] || (S.hist && S.hist.cancelled[id]) || moreReq(id, 'cancelled') || chReq(id, 'cancelled') || peekReq(id, 'cancelled');
+const removedReq = (id) => S.removed[id] || (S.hist && S.hist.removed[id]) || moreReq(id, 'removed') || chReq(id, 'removed') || peekReq(id, 'removed');
 // Done tab kinds, the request status each one shows, and the time it's sorted by
 const KINDS = { done: ['dispatched', 'dispatched_at'], cancelled: ['cancelled', 'cancelled_at'], removed: ['removed', 'removed_at'] };
 // Fetches the next MORE_STEP requests (dispatched, cancelled or removed) older than anything shown so far
@@ -4080,6 +4131,7 @@ function renderAll() {
   const typing = a && a.matches && a.matches('textarea[data-edit]')
     ? { id: a.dataset.edit, where: a.dataset.where, start: a.selectionStart, end: a.selectionEnd } : null;
   renderCounts();
+  syncAlerts();
   if (S.tab === 'queue') renderQueue();
   if (S.tab === 'scheduled') renderScheduled();
   if (S.tab === 'done') renderDone();
@@ -4500,6 +4552,20 @@ function mapsLink(L) {
   const q = L.lat != null ? `${L.lat},${L.lng}` : L.address;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q || '')}`;
 }
+// A job that isn't in anything loaded on this phone (an older day on Today): read it, then open it
+let peeking = '';
+async function peekOpen(id) {
+  if (!db || !S.user || peeking === id) return;
+  peeking = id;
+  try {
+    const r = (await db.ref(`requests/${id}`).once('value')).val();
+    if (peeking !== id) return;
+    if (!r) { toast('That job isn\u2019t in the database any more.', 'error'); return; }
+    peeked[id] = r;
+    if (findReq(id)) openDetails(id); else toast('That job can\u2019t be opened here.', 'info');
+  } catch (err) { toast('Couldn\u2019t open that job: ' + friendlyError(err), 'error', 8000); }
+  finally { if (peeking === id) peeking = ''; }
+}
 function findReq(id) {
   if (S.pending[id]) return { r: S.pending[id], kind: 'pending' };
   if (doneReq(id)) return { r: doneReq(id), kind: 'done' };
@@ -4509,10 +4575,11 @@ function findReq(id) {
 }
 function openDetails(id, refresh) {
   const found = findReq(id);
-  if (!found) return;
+  if (!found) { if (!refresh) peekOpen(id); return; }
   const { r, kind } = found;
   openDetailId = id;
   if (!refresh && kind === 'pending') ack(id);
+  else if (!refresh) clearAlert(`request-${id}`);
   const leg = (L) => {
     L = L || {};
     const links = [];
@@ -4827,6 +4894,7 @@ function markCoSeen(cid) {
   const changes = {};
   coMsgs(cid).forEach(([, m]) => { const k = seenKeyOf(m); const at = m.at || 0; if (m.from === 'customer' && at > seenAt(k) && at > (changes[k] || 0)) changes[k] = at; });
   if (msgAlert && msgAlert.cid === cid) msgAlert = null;
+  clearAlert(`msg-${cid}`);
   if (!Object.keys(changes).length) { renderMsgUi(); return; }
   saveMsgSeen(changes);
   renderMsgUi();
@@ -4834,6 +4902,7 @@ function markCoSeen(cid) {
 }
 // The count on the top-bar button and the banner over the bottom bar
 function renderMsgUi() {
+  syncAlerts();
   const n = msgUnreadTotal();
   const badge = $('#msg-badge');
   if (badge) { badge.hidden = !n; badge.textContent = n > 9 ? '9+' : String(n); }
@@ -5503,7 +5572,7 @@ function renderToday() {
   const cols = Object.entries(by).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const day = tdDay === 'range' && tdRange ? tdRangeLabel(tdRange) : tdDay === 'today' ? 'today' : 'yesterday';
   $('#td-sub').textContent = `${rows.length} sent ${tdDay === 'range' ? `on ${day}` : day}`;
-  $('#td-board').innerHTML = cols.length ? `<div class="td-cols">${cols.map(([k, list]) => `<div class="td-col"><div class="td-head"><b>${esc(k)}</b><span>${list.length}</span></div>${list.length ? list.map(([id, r]) => `<button class="td-job" type="button" data-act="details" data-id="${esc(id)}">${many ? `<span class="td-d">${esc(fmtDayShort(r.dispatched_at))}</span>` : ''}<span class="td-t">${esc(fmtTime(r.dispatched_at))}</span><span class="td-r">${esc(oneLine(r.pickup && r.pickup.name))} \u2192 ${esc(oneLine(r.delivery && (r.delivery.name || r.delivery.address)) || '–')}</span><small class="td-no">#${esc(r.ref_no)}</small></button>`).join('') : '<i class="td-none">Nothing yet</i>'}</div>`).join('')}</div>`
+  $('#td-board').innerHTML = cols.length ? `<div class="td-cols">${cols.map(([k, list]) => `<div class="td-col"><div class="td-head"><b>${esc(k)}</b><span>${list.length}</span></div>${list.length ? list.map(([id, r]) => `<button class="td-job" type="button" data-act="details" data-id="${esc(id)}">${many ? `<span class="td-d">${esc(fmtDayShort(r.dispatched_at))}</span>` : ''}<span class="td-t">${esc(fmtTime(r.dispatched_at))}</span><span class="td-r">${esc(oneLine(r.pickup && r.pickup.name))} \u2192 ${esc(oneLine(r.delivery && (r.delivery.name || r.delivery.address)) || '–')}</span><small class="td-no">#${esc(r.ref_no)}</small><small class="td-drv">${icon('send', 'sm')}<span>${esc(r.dispatched_to || 'Group Chat')}</span></small></button>`).join('') : '<i class="td-none">Nothing yet</i>'}</div>`).join('')}</div>`
     : `<div class="empty"><span class="empty-ic">${icon('list')}</span><h3>Nothing sent ${day}</h3><p>Jobs show here once they\u2019re sent to a driver.</p></div>`;
 }
 document.addEventListener('change', (e) => { if (e.target.name === 'td-day') { tdDay = e.target.value; renderToday(); } });
@@ -5593,6 +5662,7 @@ async function showDayRange(from, to) {
     if (tdRange !== R) return;
     R.rows = Object.entries(snap.val() || {}).filter(([, r]) => r.status === 'dispatched' && (r.dispatched_at || 0) >= a && (r.dispatched_at || 0) < b)
       .sort((x, y) => (x[1].dispatched_at || 0) - (y[1].dispatched_at || 0));
+    R.rows.forEach(([id, r]) => { peeked[id] = r; }); // a tap on one opens its details, like on the Done tab
   } catch (err) {
     if (tdRange !== R) return;
     R.rows = [];
@@ -5907,9 +5977,10 @@ function ndSetAddr(change) {
 // ⋯ next to Send: the rarer choices
 function ndMoreMenu() {
   const later = ndLater();
-  return `<div class="nd-more-list">
-      ${later ? `<button type="button" data-act="nd-now">${icon('send')}<span>Send now instead<small>Not booked for a later day</small></span></button>` : `<button type="button" data-act="nd-save">${icon('inbox')}<span>Save to queue<small>Send it from the Queue later</small></span></button>`}
-      ${later ? '' : `<button type="button" data-act="nd-sched">${icon('calendar')}<span>Schedule for later<small>Book it for another day</small></span></button>`}
+  const go = icon('chevron', 'go');
+  return `<p class="nd-more-h">More options</p><div class="nd-more-list">
+      ${later ? `<button type="button" data-act="nd-now">${icon('send')}<span>Send now instead<small>Not booked for a later day</small></span>${go}</button>` : `<button type="button" data-act="nd-save">${icon('inbox')}<span>Save to queue<small>Send it from the Queue later</small></span>${go}</button>`}
+      ${later ? '' : `<button type="button" data-act="nd-sched">${icon('calendar')}<span>Schedule for later<small>Book it for another day</small></span>${go}</button>`}
     </div>`;
 }
 // The address choice on the form ("Address: Both + map"), opened under "Driver gets"
@@ -7287,6 +7358,15 @@ function ndTypeNow() {
 }
 // Reset: empty form, cursor back in Pickup, form back to its starting spot. No question asked.
 // A full-page form (after the mic) stays full page and ready for the mic: no keyboard, no drop to the half page.
+/* Leaving New dispatch (✕, Back, a tap outside it) clears it, so it never opens with the last
+   job's names in it (Justin). The copy on the phone is only kept while the form is open, in case
+   the app is closed under it. */
+function ndForget() {
+  if (voice && voice.mode === 'form') voiceStop(true);
+  clearDraft();
+  ndMode = '';
+  ndX = '';
+}
 function ndReset() {
   const sh = $('#sheet .sheet');
   const full = !!(sh && sh.classList.contains('big') && !sh.classList.contains('kb'));
