@@ -321,6 +321,16 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.ok(await page.isVisible('#queue-tools'), 'the magnifier opens search and filters');
     await page.fill('#queue-q', 'prairie');
     await page.waitForFunction(() => document.querySelectorAll('#queue-list .qrow').length === 1);
+    // The search button at the right end: keyboard away, the matches light up (and stay after a redraw)
+    await page.fill('#queue-q', 'prairie');
+    await page.tap('#queue-tools .sb-go');
+    assert.ok(await page.evaluate(() => document.activeElement.id !== 'queue-q'), 'search button puts the keyboard away');
+    assert.strictEqual(await page.locator('#queue-list .qrow').count(), 1, 'only the match');
+    assert.match(await page.textContent('#queue-list mark.hit'), /^prairie$/i, 'the match is highlighted');
+    await page.evaluate(() => renderQueue());
+    assert.ok(await page.locator('#queue-list mark.hit').count() >= 1, 'still highlighted after the list draws again');
+    await page.fill('#queue-q', 'prair');
+    await page.waitForFunction(() => !document.querySelector('#queue-list mark.hit'));
     await page.fill('#queue-q', '');
     await page.click('[data-act=queue-filter][data-f=collect]');
     await page.waitForFunction(() => document.querySelectorAll('#queue-list .qrow').length === 1);
