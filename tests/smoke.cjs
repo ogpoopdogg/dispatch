@@ -1344,6 +1344,52 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(p7.errors, []);
       await pg.close();
     }
+    // The app's own mic (MicPlugin): one tap on the big mic opens New dispatch and keeps listening, even if the
+    // phone gives up before anything is said; a tap on a small mic turns it off for good (no restarting by itself)
+    {
+      const fakeMic = () => {
+        const L = []; let sess = 0;
+        const log = window.__micLog = [];
+        const mic = { active: false,
+          addListener: async (ev, fn) => { L.push(fn); return { remove() {} }; },
+          start: async (o) => { sess++; mic.active = true; log.push(o.tick ? 'start+tick' : 'start'); return { session: sess }; },
+          stop: async () => { log.push('stop'); if (mic.active) { const s = sess; setTimeout(() => { if (s === sess && mic.active) { mic.active = false; L.forEach((f) => f({ type: 'end', session: s, error: '' })); } }, 100); } },
+          cancel: async () => { log.push('cancel'); sess++; mic.active = false; } };
+        window.__micSay = (w) => L.forEach((f) => f({ type: 'partial', session: sess, matches: [w] }));
+        window.__micEnds = (err) => { mic.active = false; L.forEach((f) => f({ type: 'end', session: sess, error: err || '' })); };
+        const none = new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : async () => ({})) });
+        window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: (n) => n === 'Mic', registerPlugin: (n) => (n === 'Mic' ? mic : none), getPlatform: () => 'android' };
+      };
+      const data = JSON.parse(JSON.stringify(DATA));
+      Object.assign(data.address_lookup, { 'GNR Electric': { address: '1420 Pacific Ave', city: 'Brandon' }, 'AAA Bobcat': { address: '33 Middleton Ave', city: 'Brandon' } });
+      const p8 = await open(browser, base, { user: STAFF, data }, fakeMic);
+      const pg = p8.page;
+      await pg.waitForSelector('#mic-fab:not([hidden])');
+      await pg.waitForTimeout(300);
+      await pg.tap('#mic-fab');
+      await pg.waitForFunction(() => ndOpen() && voice && voice.mode === 'form');
+      await pg.waitForTimeout(400); // the click after the touch must not turn it back off
+      assert.ok(await pg.evaluate(() => !!voice && document.getElementById('mic-fab').classList.contains('on')), 'one tap: New dispatch opens and the mic stays lit');
+      await pg.evaluate(() => __micEnds('no-speech'));
+      await pg.waitForTimeout(100);
+      assert.ok(await pg.evaluate(() => !!voice && document.getElementById('mic-fab').classList.contains('on')), 'the phone stopping before anything was said: still listening');
+      assert.deepStrictEqual(await pg.evaluate(() => __micLog), ['start+tick', 'start'], 'one short click, then it carries on quietly');
+      await pg.evaluate(() => { __micSay('GNR Electric to AAA Bobcat one box 25 pounds'); __micEnds(''); });
+      await pg.waitForFunction(() => !voice && ND.pickup.name === 'GNR Electric' && ND.delivery.name === 'AAA Bobcat');
+      await pg.evaluate(() => { __micLog.length = 0; });
+      await pg.tap('.nd-text-box .nd-te-mic');
+      await pg.waitForFunction(() => document.querySelector('.nd-te-mic').classList.contains('on'));
+      await pg.evaluate(() => { __micSay('side door'); __micEnds(''); });
+      await pg.waitForTimeout(100);
+      assert.ok(await pg.evaluate(() => !!voice && voice.mode === 'type'), 'a pause: the small mic keeps listening');
+      await pg.tap('.nd-text-box .nd-te-mic');
+      await pg.waitForTimeout(1500);
+      assert.ok(await pg.evaluate(() => !voice && !document.querySelector('.te-mic.on')), 'a tap turns the small mic off');
+      assert.strictEqual(await pg.evaluate(() => __micLog.filter((x) => x.startsWith('start')).join()), 'start+tick,start', 'and it never starts again by itself');
+      assert.match(await pg.inputValue('#nd-text'), /side door$/);
+      assert.deepStrictEqual(p8.errors, []);
+      await pg.close();
+    }
     console.log('dispatch smoke test passed');
   } finally {
     await browser.close();

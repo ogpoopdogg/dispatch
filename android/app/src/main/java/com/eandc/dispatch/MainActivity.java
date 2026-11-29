@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SmsSenderPlugin.class);
+        registerPlugin(MicPlugin.class);
         super.onCreate(savedInstanceState);
         createAlertChannel();
     }

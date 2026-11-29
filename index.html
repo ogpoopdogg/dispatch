@@ -8295,13 +8295,34 @@ if (RUN.live) {
    The phone's own speech engine is used in the app (@capacitor-community/speech-recognition);
    in a browser it's the browser's.
    ========================================================= */
-const NativeSpeech = CAP ? CAP.registerPlugin('SpeechRecognition') : null;
+// The app's own mic (android/.../MicPlugin.java, from native build 2): one speech engine kept ready, the
+// phone's long beeps muted, one short click instead, and it always says when a listen ends.
+const MicNative = CAP && CAP.isPluginAvailable && CAP.isPluginAvailable('Mic') ? CAP.registerPlugin('Mic') : null;
+const NativeSpeech = CAP && !MicNative ? CAP.registerPlugin('SpeechRecognition') : null; // older APKs
 const WebSpeech = window.SpeechRecognition || window.webkitSpeechRecognition || null;
-const voiceCan = () => !!(NativeSpeech || WebSpeech);
+const voiceCan = () => !!(MicNative || NativeSpeech || WebSpeech);
+let micEv = null; // the listen that's on now gets the phone's mic events
+if (MicNative) MicNative.addListener('mic', (d) => { if (micEv) micEv(d); }).catch(() => {});
+// The short click when a mic starts (the app's own click is played by MicPlugin)
+function micClick() {
+  if (!audioReady()) return;
+  const t = audioCtx.currentTime + 0.005;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(2000, t);
+  o.frequency.exponentialRampToValueAtTime(1400, t + 0.04);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.35, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(t); o.stop(t + 0.06);
+}
 
 // Listens once. h.text(words, alternatives) as they come; h.end(lastWords, error) once, when it stops.
+// opts.tick: play the short start click (not when a small mic quietly starts listening again after a pause).
 let nsAllowed = false; // the phone already said yes to the mic: skip asking again (starts faster)
-function voiceListen(h) {
+function voiceListen(h, opts) {
+  const tick = !(opts && opts.tick === false);
   let ended = false, last = '', alts = [];
   const timers = [];
   const end = (err) => { if (ended) return; ended = true; timers.forEach(clearTimeout); clearInterval(poll); if (ctl.cleanup) ctl.cleanup(); h.end(last, err, alts); };
@@ -8310,6 +8331,38 @@ function voiceListen(h) {
   let poll = 0;
   // Nothing heard at all in 8 s: stop. Never longer than 40 s.
   timers.push(setTimeout(() => { if (!last) ctl.stop(); }, 8000), setTimeout(() => ctl.stop(), 40000));
+  if (MicNative) {
+    const startedAt = Date.now();
+    let sess = 0, starting = false, stopped = false, tries = 0, early = [];
+    const onEv = (d) => {
+      if (ended || !d) return;
+      if (starting) { early.push(d); return; } // came before start() answered: handled right after
+      if (d.session !== sess) return;
+      if (d.type === 'partial') { const m = (d.matches || []).filter(Boolean); got(m[0], m); return; }
+      if (d.type !== 'end') return;
+      // Nothing said yet and nobody tapped: keep listening, quietly (the phone stops by itself after a short silence,
+      // or says "busy" right after another listen). The mic stays lit the whole time, up to 8 s.
+      if (!last && !stopped && d.error !== 'denied' && Date.now() - startedAt < 7500 && tries < 8) { tries++; go(false); return; }
+      end(d.error === 'denied' ? 'denied' : last || d.error === 'no-speech' ? '' : d.error);
+    };
+    const go = (withTick) => {
+      starting = true;
+      micEv = onEv;
+      MicNative.start({ language: 'en-CA', maxResults: 5, tick: withTick }).then((r) => {
+        starting = false;
+        if (ended) { MicNative.cancel().catch(() => {}); return; }
+        sess = r && r.session;
+        const q = early; early = [];
+        q.forEach(onEv);
+      }).catch((e) => { starting = false; end(/denied/i.test(String((e && (e.code || e.message)) || e)) ? 'denied' : 'failed'); });
+    };
+    ctl.cleanup = () => { if (micEv === onEv) micEv = null; MicNative.cancel().catch(() => {}); };
+    // Stop: the phone gives the last words, then ends. If it doesn't say so soon, it's done anyway.
+    ctl.stop = () => { if (stopped || ended) return; stopped = true; MicNative.stop().catch(() => {}); timers.push(setTimeout(() => end(), 3000)); };
+    go(tick);
+    return ctl;
+  }
+  if (tick) micClick();
   if (NativeSpeech) {
     let stopped = false, subs = [];
     ctl.cleanup = () => { subs.forEach((s) => s && s.remove && s.remove()); NativeSpeech.stop().catch(() => {}); };
@@ -8667,8 +8720,20 @@ function micFollow() {
   micRaf = requestAnimationFrame(tick);
 }
 // Keep the cursor (and keyboard) where it is when the mic is touched
-micBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) { /* */ } } });
-micBtn.addEventListener('click', () => { if (voice) voiceStop(); else voiceStart(); });
+// It acts the moment it's touched: the button moves onto the New dispatch form as that opens, and the click
+// that follows is dropped so it can't land on the moved button and turn the mic straight back off.
+let micTouched = 0;
+micBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (e.button != null && e.button > 0) return;
+  if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) { /* */ } }
+  micTouched = Date.now();
+  if (voice) voiceStop(); else voiceStart();
+});
+micBtn.addEventListener('click', () => {
+  if (Date.now() - micTouched < 1500) { micTouched = 0; return; }
+  if (voice) voiceStop(); else voiceStart();
+});
 
 function voiceStart() {
   if (!voiceCan()) { toast('Voice isn’t available on this phone.', 'error'); return; }
@@ -8847,8 +8912,9 @@ function voiceType(box, join, small, refind) {
     }
     box.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  const listen = () => voiceListen({
-    text: (t) => { if (voice !== v) return; heardAt = Date.now(); micSay(t); put(t); },
+  let fails = 0;
+  const listen = (again) => voiceListen({
+    text: (t) => { if (voice !== v) return; heardAt = Date.now(); fails = 0; micSay(t); put(t); },
     end: (t, err) => {
       if (voice !== v) return;
       if (t) { heardAt = Date.now(); put(t); }
@@ -8858,16 +8924,17 @@ function voiceType(box, join, small, refind) {
       if (more && live()) {
         // Carry on after the words said so far (a plain space, not another comma)
         if (t) { before = box.value.slice(0, caret); after = box.value.slice(caret); join = false; }
-        if (err === 'failed') { v.ctl = { stop: () => {}, cleanup: null }; setTimeout(() => { if (voice === v && !v.userStop) v.ctl = listen(); }, 250); return; } // the phone was busy: try again in a moment
-        v.ctl = listen();
-        return;
+        if (err === 'failed' || err === 'busy') {
+          // The phone was busy: try again in a moment, but not forever
+          if (++fails <= 3) { v.ctl = { stop: () => {}, cleanup: null }; setTimeout(() => { if (voice === v && !v.userStop) v.ctl = listen(true); }, 250); return; }
+        } else { v.ctl = listen(true); return; } // carries on quietly: no click, the phone's beep is muted
       }
       voice = null;
       micListening(false);
       if (err === 'denied') { toast('The microphone is blocked. Allow it in the phone’s settings for this app.', 'error', 7000); return; }
       if (live()) box.dispatchEvent(new Event('change', { bubbles: true }));
     }
-  });
+  }, { tick: !again });
   v.ctl = listen();
 }
 
@@ -8915,8 +8982,30 @@ function dnTeMic() {
   if (document.activeElement !== box) { const n = box.value.length; try { box.setSelectionRange(n, n); } catch (e) { /* */ } }
   voiceType(box, false, true, () => $('#dn-text'));
 }
-// Keep the keyboard closed (and the cursor where it is) when the small mic is touched
-document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('.te-mic')) { e.preventDefault(); if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) { /* */ } } } });
+// A small mic acts the moment it's touched (and keeps the keyboard closed and the cursor where it is).
+// Waiting for the click lost taps: while the words come in, the box (or the card around it) can be drawn again
+// between finger down and finger up, and a click on a button that was replaced never arrives. The mic then
+// stayed on and kept starting again by itself. The click that follows is dropped.
+let teMicTouched = 0;
+function teMicAct(b) {
+  const act = b.dataset.act;
+  if (act === 'nd-te-mic') ndTeMic(); else if (act === 'msg-te-mic') msgTeMic(b); else if (act === 'dn-te-mic') dnTeMic(); else teMic(b);
+}
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest && e.target.closest('.te-mic');
+  if (!b || (e.button != null && e.button > 0)) return;
+  e.preventDefault();
+  if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) { /* */ } }
+  teMicTouched = Date.now();
+  teMicAct(b);
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.te-mic');
+  if (!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (Date.now() - teMicTouched < 1500) { teMicTouched = 0; return; } // already done on touch
+  teMicAct(b); // a keyboard or screen reader "click"
+}, true);
 
 /* ---------- Teach the mic (Settings › Mic, or the button on the New dispatch form) ----------
    The phone's speech engine can't learn a voice. So: pick the customer, say their name, and every way
