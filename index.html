@@ -572,6 +572,14 @@ body.kb-chat #sheet .pin-bottom,body.kb-chat #sheet .remove-far{display:none}
 .searchbox .i{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--ink-3);pointer-events:none}
 .searchbox:focus-within .i{color:var(--ink)}
 .searchbox input{padding-left:34px}
+/* Search button at the right end of a list search: keyboard away, matches highlighted (Justin) */
+.searchbox.sb input{padding-right:52px}
+.searchbox.sb input::-webkit-search-cancel-button{display:none}
+.sb-go{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:42px;height:calc(100% - 8px);min-height:34px;border:0;border-radius:var(--r-sm);background:var(--yellow);color:#000;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sb-go .i{position:static;transform:none;width:18px;height:18px;color:#000!important}
+.sb-go:active{filter:brightness(.92)}
+mark.hit{background:#ffe14d;color:#000;border-radius:3px;padding:0 1px;box-shadow:0 0 0 1px rgba(0,0,0,.12);animation:hitIn .5s var(--out,ease) both}
+@keyframes hitIn{0%{background:#ffd000;box-shadow:0 0 0 4px rgba(255,208,0,.55)}100%{background:#ffe14d;box-shadow:0 0 0 1px rgba(0,0,0,.12)}}
 .filter-row{display:flex;gap:2px;padding:2px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface-3)}
 .filter-row .chip-btn{flex:1 1 0;min-height:calc(var(--ctl-sm) - 6px);padding:0 6px;border:0;border-radius:var(--r-xs);background:transparent;box-shadow:none;font-size:12.5px}
 .filter-row .chip-btn b{font-weight:800;margin-left:4px;opacity:.6}
@@ -2082,7 +2090,7 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
       <h1 class="sr-only">Queue</h1>
       <p class="queue-sub" id="queue-sub"></p>
       <div class="queue-tools" id="queue-tools" hidden>
-        <div class="searchbox"><svg class="i"><use href="#i-search"/></svg><input id="queue-q" type="search" placeholder="Search company, name or request #" aria-label="Search the queue" autocomplete="off"></div>
+        <div class="searchbox sb"><svg class="i"><use href="#i-search"/></svg><input id="queue-q" type="search" placeholder="Search company, name or request #" aria-label="Search the queue" autocomplete="off" enterkeyhint="search"><button class="sb-go" type="button" data-act="sb-go" aria-label="Search: hide the keyboard and highlight the matches"><svg class="i"><use href="#i-search"/></svg></button></div>
         <div class="filter-row" role="group" aria-label="Show">
           <button class="chip-btn" type="button" data-act="queue-filter" data-f="all" aria-pressed="true">All</button>
           <button class="chip-btn" type="button" data-act="queue-filter" data-f="collect" aria-pressed="false">Collect</button>
@@ -2096,7 +2104,7 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
     <!-- Scheduled -->
     <section id="panel-scheduled" hidden>
       <div class="page-head"><h1>Scheduled</h1><p>Each moves to the Queue on its day.</p></div>
-      <div class="queue-tools" id="scheduled-tools" hidden><div class="searchbox"><svg class="i"><use href="#i-search"/></svg><input id="scheduled-q" type="search" placeholder="Search company, name or request #" aria-label="Search scheduled requests" autocomplete="off"></div></div>
+      <div class="queue-tools" id="scheduled-tools" hidden><div class="searchbox sb"><svg class="i"><use href="#i-search"/></svg><input id="scheduled-q" type="search" placeholder="Search company, name or request #" aria-label="Search scheduled requests" autocomplete="off" enterkeyhint="search"><button class="sb-go" type="button" data-act="sb-go" aria-label="Search: hide the keyboard and highlight the matches"><svg class="i"><use href="#i-search"/></svg></button></div></div>
       <div id="scheduled-list"></div>
     </section>
 
@@ -2112,7 +2120,7 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
         <button class="chip-btn" type="button" data-act="done-range" data-r="7" aria-pressed="false">Last 7 days</button>
         <button class="chip-btn" type="button" data-act="done-range" data-r="30" aria-pressed="false">Last 30 days</button>
       </div>
-      <div class="searchbox"><svg class="i"><use href="#i-search"/></svg><input id="done-q" type="search" placeholder="Search names, company or request #" aria-label="Search done requests"></div>
+      <div class="searchbox sb"><svg class="i"><use href="#i-search"/></svg><input id="done-q" type="search" placeholder="Search names, company or request #" aria-label="Search done requests" autocomplete="off" enterkeyhint="search"><button class="sb-go" type="button" data-act="sb-go" aria-label="Search: hide the keyboard and highlight the matches"><svg class="i"><use href="#i-search"/></svg></button></div>
       <div class="filter-row" role="group" aria-label="Show">
         <button class="chip-btn" type="button" data-act="done-filter" data-f="all" aria-pressed="true">All</button>
         <button class="chip-btn" type="button" data-act="done-filter" data-f="done" aria-pressed="false">Dispatched</button>
@@ -8156,6 +8164,67 @@ document.addEventListener('pointerdown', (e) => {
 }, { passive: true });
 
 const debounce = (fn, ms) => { let t = 0; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+/* The search button (or the keyboard's search key): keyboard away, and every match in the list is highlighted.
+   Highlights stay while that search stays the same, and come back after the list is drawn again. */
+const SB = { 'queue-q': ['#queue-list', () => S.queueQ], 'scheduled-q': ['#scheduled-list', () => S.schedQ], 'done-q': ['#done-list', () => S.doneQ] };
+const sbOn = {}; // input id -> the search that was highlighted
+function markHits(root, q) {
+  if (!root) return 0;
+  $$('mark.hit', root).forEach((m) => m.replaceWith(document.createTextNode(m.textContent)));
+  root.normalize();
+  q = String(q || '').trim().replace(/^#/, '').toLowerCase();
+  if (!q) return 0;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentNode.closest('textarea,script,style,svg,.sr-only') ? NodeFilter.FILTER_REJECT : n.nodeValue.toLowerCase().includes(q) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+  const nodes = [];
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  let n = 0;
+  nodes.forEach((t) => {
+    const v = t.nodeValue, low = v.toLowerCase(), frag = document.createDocumentFragment();
+    let at = 0, i;
+    while ((i = low.indexOf(q, at)) >= 0) {
+      if (i > at) frag.appendChild(document.createTextNode(v.slice(at, i)));
+      const m = document.createElement('mark');
+      m.className = 'hit';
+      m.textContent = v.slice(i, i + q.length);
+      frag.appendChild(m);
+      n++;
+      at = i + q.length;
+    }
+    if (at < v.length) frag.appendChild(document.createTextNode(v.slice(at)));
+    t.replaceWith(frag);
+  });
+  return n;
+}
+function sbApply(id) {
+  const [list, q] = SB[id];
+  if (sbOn[id] == null || sbOn[id] !== q()) { delete sbOn[id]; markHits($(list), ''); return; } // search changed: highlights off
+  markHits($(list), q());
+}
+function sbGo(input) {
+  if (!input || !SB[input.id]) return;
+  const id = input.id;
+  input.blur();
+  if (Keyboard) Keyboard.hide().catch(() => {});
+  // The list first catches up with what's typed (the typing wait is skipped)
+  if (id === 'queue-q') { S.queueQ = input.value; renderQueue(); }
+  if (id === 'scheduled-q') { S.schedQ = input.value; renderScheduled(); }
+  if (id === 'done-q') { S.doneQ = input.value; renderDone(); }
+  sbOn[id] = SB[id][1]();
+  markHits($(SB[id][0]), sbOn[id]);
+}
+// The lists draw themselves again often (new jobs, timers): the highlights go back on each time
+[['queue-q', 'renderQueue'], ['scheduled-q', 'renderScheduled'], ['done-q', 'renderDone']].forEach(([id, fn]) => {
+  const orig = window[fn];
+  window[fn] = function () { const out = orig.apply(this, arguments); if (sbOn[id] != null) sbApply(id); return out; };
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && SB[e.target.id]) { e.preventDefault(); sbGo(e.target); } });
+// The button acts on touch, so the box keeps its text and the tap isn't lost when the keyboard goes down
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest && e.target.closest('.sb-go');
+  if (!b || (e.button != null && e.button > 0)) return;
+  e.preventDefault();
+  sbGo($('input', b.parentNode));
+});
 $('#done-q').addEventListener('input', debounce((e) => { S.doneQ = e.target.value; renderDone(); }, 120));
 $('#queue-q').addEventListener('input', debounce((e) => { S.queueQ = e.target.value; renderQueue(); }, 120));
 $('#scheduled-q').addEventListener('input', debounce((e) => { S.schedQ = e.target.value; renderScheduled(); }, 120));
