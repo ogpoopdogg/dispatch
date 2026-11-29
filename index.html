@@ -8868,12 +8868,23 @@ function voiceBurst(list) {
   buzz(14);
 }
 
+// The words of a guess after the ones already used ("side door please call" after "side door please" = "call").
+// If the phone changed one of the earlier words, the same number of words is still left out.
+function vAfter(t, used) {
+  const w = String(t).trim().split(/\s+/), n = String(used).trim().split(/\s+/).length;
+  return w.slice(n).join(' ');
+}
 /* Say words into a box, at the cursor. The words show in the box as they come. */
 function voiceType(box, join, small, refind) {
   const start = box.selectionStart != null ? box.selectionStart : box.value.length;
   const endSel = box.selectionEnd != null ? box.selectionEnd : start;
   let before = box.value.slice(0, start), after = box.value.slice(endSel);
   let caret = start; // where the words said so far end
+  const join0 = join;
+  // Undo (or typing, or a redraw) can change the box while the mic listens. The words then go on from what the box
+  // has now, and words this listen already put in are not typed again (the phone repeats them in each new guess).
+  let wrote = box.value, used = '', skip = '';
+  const rebase = () => { before = box.value; after = ''; caret = before.length; join = join0; skip = used; };
   const v = { mode: 'type', box, small: !!small, refind }; // small: started from a small mic in a text box (only that one lights up)
   // The small mic keeps listening like talk to text: the phone stops after a short pause, so it starts again
   // until you tap it, or nothing is said for 10 s, or 2 minutes pass. After a pause the words go on with a space.
@@ -8901,7 +8912,10 @@ function voiceType(box, join, small, refind) {
       if (!num) return;
       box.value = String(num.n);
     } else {
-      let s = String(t).trim();
+      if (box.value !== wrote) rebase();
+      used = String(t).trim();
+      let s = skip ? vAfter(used, skip) : used;
+      if (!s) return;
       if (!before.trim() || /[.!?]\s*$/.test(before)) s = s.replace(/^./, (c) => c.toUpperCase());
       const gapL = before && !/\s$/.test(before) ? (join && !/[,.;:!?]$/.test(before) ? ', ' : ' ') : '';
       const gapR = after && !/^[\s,.!?]/.test(after) ? ' ' : '';
@@ -8911,6 +8925,7 @@ function voiceType(box, join, small, refind) {
       try { box.setSelectionRange(at, at); } catch (e) { /* */ }
     }
     box.dispatchEvent(new Event('input', { bubbles: true }));
+    wrote = box.value;
   };
   let fails = 0;
   const listen = (again) => voiceListen({
@@ -8923,7 +8938,8 @@ function voiceType(box, join, small, refind) {
         && now - (heardAt || startedAt) < 10000;
       if (more && live()) {
         // Carry on after the words said so far (a plain space, not another comma)
-        if (t) { before = box.value.slice(0, caret); after = box.value.slice(caret); join = false; }
+        if (box.value !== wrote) { rebase(); wrote = box.value; } else if (t) { before = box.value.slice(0, caret); after = box.value.slice(caret); join = false; }
+        used = ''; skip = ''; // a new listen starts with no words
         if (err === 'failed' || err === 'busy') {
           // The phone was busy: try again in a moment, but not forever
           if (++fails <= 3) { v.ctl = { stop: () => {}, cleanup: null }; setTimeout(() => { if (voice === v && !v.userStop) v.ctl = listen(true); }, 250); return; }

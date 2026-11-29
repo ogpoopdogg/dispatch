@@ -1387,6 +1387,30 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.ok(await pg.evaluate(() => !voice && !document.querySelector('.te-mic.on')), 'a tap turns the small mic off');
       assert.strictEqual(await pg.evaluate(() => __micLog.filter((x) => x.startsWith('start')).join()), 'start+tick,start', 'and it never starts again by itself');
       assert.match(await pg.inputValue('#nd-text'), /side door$/);
+      // Undo while the small mic listens: the next words go on from the undone text, never typed twice (Justin)
+      await pg.tap('.nd-text-box .nd-te-mic');
+      await pg.waitForFunction(() => voice && voice.mode === 'type');
+      await pg.evaluate(() => __micSay('back door'));
+      await pg.tap('.nd-text-box [data-act=nd-text-reset]');
+      const auto = await pg.inputValue('#nd-text');
+      assert.doesNotMatch(auto, /door/, 'Undo takes the said words out');
+      await pg.evaluate(() => __micSay('back door call first'));
+      assert.strictEqual(await pg.inputValue('#nd-text'), `${auto}, call first`, 'only the new words go in after Undo');
+      await pg.evaluate(() => { __micEnds(''); });
+      await pg.waitForTimeout(100);
+      await pg.evaluate(() => __micSay('thanks'));
+      assert.strictEqual(await pg.inputValue('#nd-text'), `${auto}, call first thanks`, 'and after a pause');
+      // Undo, then the small mic off and on again: words still go in
+      await pg.tap('.nd-text-box [data-act=nd-text-reset]');
+      await pg.tap('.nd-text-box .nd-te-mic');
+      await pg.waitForFunction(() => !voice);
+      await pg.waitForTimeout(300);
+      await pg.tap('.nd-text-box .nd-te-mic');
+      await pg.waitForFunction(() => voice && voice.mode === 'type');
+      await pg.evaluate(() => __micSay('hello'));
+      assert.strictEqual(await pg.inputValue('#nd-text'), `${auto}, hello`, 'off and on after Undo still types');
+      await pg.tap('.nd-text-box .nd-te-mic');
+      await pg.waitForFunction(() => !voice);
       assert.deepStrictEqual(p8.errors, []);
       await pg.close();
     }
