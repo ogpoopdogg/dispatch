@@ -1013,6 +1013,12 @@ body.mic-ok #panel-queue:not([hidden]){min-height:calc(100dvh - var(--head-h) - 
 .vl-known{margin-top:10px}
 .vl-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .vl-chip{display:inline-flex;align-items:center;gap:2px;padding:0 2px 0 10px;min-height:34px;border:1px solid var(--line-strong);border-radius:99px;font-size:14px;font-weight:650;background:var(--surface-2)}
+.vl-types{gap:6px}
+.vl-type{min-height:38px;padding:0 14px;border:1.5px solid var(--line-strong);border-radius:99px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.vl-type.on{border-color:#2563eb;background:#2563eb;color:#fff}
+.pt-base{padding-right:10px;color:var(--ink-2)}
+.pt-mine{border-color:#2563eb;color:#1d4ed8;background:#eff6ff}
+#pt-card .vl-chips{margin-bottom:2px}
 .vl-chip button{border:0;background:none;color:var(--ink-2);width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:14px}
 /* What the mic is hearing: a strip to the left of the mic */
 .mic-hear{position:fixed;left:12px;right:84px;bottom:calc(var(--nav-h) + var(--safe-b) + var(--dock-h,0px) + 16px);z-index:66;min-height:48px;display:flex;align-items:center;padding:6px 12px;border-radius:12px;background:#0b1a33;color:#e0f2fe;font-size:15px;line-height:1.25;box-shadow:0 10px 24px -10px rgba(0,0,0,.5);pointer-events:none;animation:slideUp .18s var(--out)}
@@ -3378,6 +3384,7 @@ function startListening() {
     () => { S.remindersError = true; refreshSettings(); });
   // Address switch remembered per customer, and the quick replies, shared by every dispatcher phone
   listen(db.ref('dispatch_settings/addr_prefs'), (snap) => { S.addrPrefs = snap.val() || {}; renderAll(); }, () => {});
+  listen(db.ref('dispatch_settings/piece_types'), (snap) => onPieceTypes(snap.val()), () => {});
   listen(db.ref('dispatch_settings/quick_replies'), (snap) => { S.quick = snap.val() || null; refreshQuickEditor(); refreshSettings(); }, () => {});
   // Chats archived or deleted from Messages, shared by every dispatcher phone
   listen(db.ref('dispatch_settings/msg_inbox'), (snap) => { S.msgInbox = snap.val() || {}; renderMsgUi(); refreshMsgs(); }, () => {});
@@ -5650,7 +5657,7 @@ if (window.matchMedia) matchMedia('(min-width:1100px)').addEventListener('change
    It's stored as a request (source "dispatcher") so it shows in Done with Undo and
    Send again, or waits in the Queue or Scheduled like a customer's request.
    ========================================================= */
-const ITEM_TYPES = [
+const BASE_TYPES = [
   { id: 'piece', label: 'Pieces', one: 'piece', many: 'pieces' },
   { id: 'box', label: 'Boxes', one: 'box', many: 'boxes' },
   { id: 'envelope', label: 'Envelopes', one: 'envelope', many: 'envelopes' },
@@ -5658,9 +5665,38 @@ const ITEM_TYPES = [
   { id: 'bundle', label: 'Bundles', one: 'bundle', many: 'bundles' },
   { id: 'other', label: 'Other', one: 'other', many: 'other' }
 ];
+/* Piece types the dispatchers add in Settings (like "bag"), shared by every dispatcher phone:
+   dispatch_settings/piece_types/<key> = { one: 'bag', many: 'bags', t }. dispatch_settings is already
+   open to staff, so no rules change. Only the words reach the job (items_text), so Request Pickup and
+   the drivers read "2 bags" with no change on their side. Ids are "c_<key>"; Other stays last. */
+let pieceTypes = (() => { try { return JSON.parse(localStorage.getItem('ecd_piece_types')) || {}; } catch (e) { return {}; } })();
+let ITEM_TYPES = BASE_TYPES;
+const capFirst = (w) => String(w || '').replace(/^./, (c) => c.toUpperCase());
+// "bag" -> "bags", "box" -> "boxes", "battery" -> "batteries" (only the last word changes)
+function pluralWord(one) {
+  const w = String(one || '').trim();
+  if (/(s|x|z|ch|sh)$/i.test(w)) return w + 'es';
+  if (/[^aeiou]y$/i.test(w)) return w.slice(0, -1) + 'ies';
+  return w + 's';
+}
+// Typed as "bags": keep "bag" (only when making it plural again gives back what was typed)
+function singularWord(w) {
+  const tries = [w.replace(/ies$/, 'y'), w.replace(/es$/, ''), w.replace(/s$/, '')];
+  return tries.find((x) => x !== w && x && pluralWord(x) === w) || w;
+}
+const pieceKey = (one) => vNorm(one).replace(/ /g, '-');
+function rebuildItemTypes() {
+  const mine = Object.keys(pieceTypes || {}).map((k) => {
+    const v = pieceTypes[k] || {};
+    const one = String(v.one || '').trim(), many = String(v.many || '').trim() || pluralWord(one);
+    return one ? { id: `c_${k}`, label: capFirst(many), one, many, custom: true } : null;
+  }).filter(Boolean).sort((a, b) => a.label.localeCompare(b.label));
+  ITEM_TYPES = BASE_TYPES.slice(0, -1).concat(mine, BASE_TYPES.slice(-1));
+  vKindCache = null;
+}
 // Same wording as Request Pickup: "2 boxes, 1 pallet"
 function itemLabel(it) {
-  const t = ITEM_TYPES.find((x) => x.id === it.type) || ITEM_TYPES[0];
+  const t = ITEM_TYPES.find((x) => x.id === it.type) || ITEM_TYPES[0]; // a removed piece type reads as pieces
   const qty = Number(it.qty) || 0;
   // Kept word for word the same as itemLabel in requestpickup/index.html, so driver texts read the same
   let s = it.type === 'other' && String(it.other || '').trim() ? `${qty} ${String(it.other).trim()}` : `${qty} ${qty === 1 ? t.one : t.many}`;
@@ -5711,7 +5747,11 @@ function placeParts(comps, formatted) {
 
 /* ---------- Draft (kept if the form is closed by mistake) ---------- */
 // Settings › New dispatch picks how each one starts (payment and the usual kind of piece)
-const ndDefaults = () => Object.assign({ payment: 'prepaid', type: 'box' }, S.settings.nd);
+const ndDefaults = () => {
+  const d = Object.assign({ payment: 'prepaid', type: 'box' }, S.settings.nd);
+  if (!ITEM_TYPES.some((t) => t.id === d.type)) d.type = 'box'; // its piece type was removed in Settings
+  return d;
+};
 const blankLeg = () => ({ name: '', address: '', city: '', lat: null, lng: null, ok: false, from: '' });
 const blankDraft = () => { const d = ndDefaults(); return { pickup: blankLeg(), delivery: blankLeg(), items: [{ qty: 1, type: d.type, other: '', weight: '' }], payment: d.payment, po: '', notes: '', when: 'asap', date: '', text: null }; };
 let ND = null;
@@ -5786,7 +5826,7 @@ function ndRenderItems() {
   if (!box) return;
   box.innerHTML = ND.items.map((it, i) => `<div class="item-row">
       <div class="stepper"><button type="button" data-act="nd-qty" data-i="${i}" data-d="-1" aria-label="One less">−</button><input type="number" inputmode="numeric" min="0" max="999" data-nd-qty="${i}" value="${esc(it.qty)}" aria-label="How many"><button type="button" data-act="nd-qty" data-i="${i}" data-d="1" aria-label="One more">+</button></div>
-      <select data-nd-type="${i}" aria-label="Kind">${ITEM_TYPES.map((t) => `<option value="${t.id}"${t.id === it.type ? ' selected' : ''}>${t.label}</option>`).join('')}</select>
+      <select data-nd-type="${i}" aria-label="Kind">${ITEM_TYPES.map((t) => `<option value="${esc(t.id)}"${t.id === it.type ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select>
       <label class="wt"><input type="number" inputmode="decimal" min="0" max="99999" step="any" data-nd-wt="${i}" enterkeyhint="done" value="${esc(it.weight || '')}" placeholder="Weight" aria-label="Weight in pounds"><span>lbs</span></label>
       ${ND.items.length > 1 ? `<button class="icon-btn sm del" type="button" data-act="nd-del-item" data-i="${i}" aria-label="Remove this line">${icon('x')}</button>` : '<span></span>'}
       ${it.type === 'other' ? `<input data-nd-other="${i}" value="${esc(it.other)}" maxlength="40" placeholder="What is it? e.g. tires" style="grid-column:1/-1" aria-label="What kind">` : ''}
@@ -7448,6 +7488,61 @@ function micSettings() {
       <button class="btn btn-secondary block" type="button" data-act="teach-mic">${icon('mic', 'sm')}Teach the mic</button>
     </section>`;
 }
+// Piece types: the built-in ones, plus the ones added here (shared), and Teach the mic for them
+function pieceTypesSettings() {
+  const chips = ITEM_TYPES.filter((t) => t.id !== 'other').map((t) => t.custom
+    ? `<span class="vl-chip pt-mine">${esc(t.label)}<button type="button" data-act="pt-del" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.label)}">✕</button></span>`
+    : `<span class="vl-chip pt-base">${esc(t.label)}</span>`).join('');
+  const n = ITEM_TYPES.filter((t) => t.custom).length;
+  return `<section class="card" id="pt-card">
+      <h2>${icon('box')}Piece types${n ? `<em>${n}</em>` : ''}</h2>
+      <p class="card-note">The kinds you pick on a New dispatch. Add your own, like bag. Shared with every dispatcher.</p>
+      <div class="vl-chips">${chips}</div>
+      <form class="add-row one" data-form="add-piece"><input name="one" maxlength="30" placeholder="New type, e.g. bag" aria-label="New piece type" autocomplete="off" autocapitalize="none" enterkeyhint="done"><button class="btn btn-secondary" type="submit">${icon('plus', 'sm')}Add</button></form>
+      ${voiceCan() ? `<button class="btn btn-secondary block" type="button" data-act="teach-pieces" style="margin-top:8px">${icon('mic', 'sm')}Teach the mic piece types</button>` : ''}
+    </section>`;
+}
+function onPieceTypes(val) {
+  pieceTypes = val || {};
+  try { localStorage.setItem('ecd_piece_types', JSON.stringify(pieceTypes)); } catch (e) { /* ignore */ }
+  rebuildItemTypes();
+  const card = $('#pt-card');
+  if (card) {
+    const typed = $('input[name=one]', card), had = typed && typed.value, focused = typed && document.activeElement === typed;
+    card.outerHTML = pieceTypesSettings();
+    const fresh = $('#pt-card input[name=one]');
+    if (fresh && had) fresh.value = had;
+    if (fresh && focused) fresh.focus();
+    const def = $('[data-nd-def=type]');
+    if (def) def.innerHTML = pieceDefaultOptions();
+  }
+  // An open New dispatch picks up the new list (not while a box in it is being typed in)
+  const box = $('#nd-items');
+  if (box && typeof ND !== 'undefined' && ND && !box.contains(document.activeElement)) ndRenderItems();
+  if (vlOpen && vlMode === 'piece') voiceLearnTypes();
+}
+const pieceDefaultOptions = () => ITEM_TYPES.filter((t) => t.id !== 'other').map((t) => `<option value="${t.id}"${ndDefaults().type === t.id ? ' selected' : ''}>1 ${esc(t.one)}</option>`).join('');
+async function addPieceType(raw) {
+  const one = singularWord(String(raw || '').replace(/\s+/g, ' ').trim().toLowerCase()); // "bags" -> "bag"
+  const key = pieceKey(one);
+  if (!key) { toast('Type a piece type first, like bag.', 'info'); return false; }
+  if (key.length > 30) { toast('That’s too long. Keep it short, like bag.', 'info'); return false; }
+  const many = pluralWord(one);
+  const have = ITEM_TYPES.find((t) => vNorm(t.one) === vNorm(one) || vNorm(t.many) === vNorm(one) || vNorm(t.many) === vNorm(many));
+  if (have) { toast(`${have.label} is already in the list.`, 'info'); return false; }
+  if (V_KIND[vNorm(one)] || V_KIND[vNorm(many)]) { const t = ITEM_TYPES.find((x) => x.id === (V_KIND[vNorm(one)] || V_KIND[vNorm(many)])); toast(`The mic already takes "${one}" as ${t ? t.label : 'a piece type'}.`, 'info'); return false; }
+  if (!db || !S.user) { toast('Still connecting. Try again in a moment.', 'info'); return false; }
+  try { await db.ref(`dispatch_settings/piece_types/${key}`).set({ one, many, t: Date.now() }); toast(`${capFirst(many)} added`, 'ok'); return true; }
+  catch (err) { toast(`Couldn’t save: ${friendlyError(err)}`, 'error', 9000); return false; }
+}
+function delPieceType(id) {
+  const key = String(id || '').replace(/^c_/, '');
+  const v = pieceTypes[key];
+  if (!v || !db || !S.user || /[.#$[\]/]/.test(key)) return;
+  db.ref(`dispatch_settings/piece_types/${key}`).remove()
+    .then(() => toast(`${capFirst(v.many || pluralWord(v.one))} removed`, 'info', 6000, { label: 'Undo', run: () => db.ref(`dispatch_settings/piece_types/${key}`).set(v).catch(() => {}) }))
+    .catch((err) => toast(`Couldn’t remove it: ${friendlyError(err)}`, 'error', 9000));
+}
 // The driver list, in its own sheet so Settings stays short
 function driversEditor() {
   const drivers = byName(S.contacts.drivers).map(([did, d]) => `<div class="contact"><span class="avatar">${esc(initials(d.name))}</span><span class="grow"><b>${esc(d.name)}</b><small>${esc(formatPhone(d.phone))}</small></span><button class="icon-btn sm" type="button" data-act="edit-driver" data-driver="${esc(did)}" aria-label="Edit ${esc(d.name)}" title="Edit">${icon('edit')}</button><button class="icon-btn sm del" type="button" data-act="del-driver" data-driver="${esc(did)}" aria-label="Remove ${esc(d.name)}" title="Remove">${icon('trash')}</button></div>`).join('');
@@ -7475,6 +7570,7 @@ document.addEventListener('submit', async (e) => {
       if (await saveContact((ref) => ref.child(`drivers/${did}`).update({ name, phone }))) { toast(`${name} saved.`, 'ok'); openSheet('Drivers', driversEditor()); }
     } else if (await saveContact((ref) => ref.child('drivers').push({ name, phone }))) toast(`${name} added.`, 'ok');
   }
+  if (f.dataset.form === 'add-piece') { const v = ins[0].value; if (await addPieceType(v)) { const el = $('#pt-card input[name=one]'); if (el) el.value = ''; } }
   if (f.dataset.form === 'add-quick') { const v = ins[0].value; ins[0].value = ''; await addQuick(v); }
 });
 
@@ -7818,11 +7914,12 @@ function renderSettings() {
   body.innerHTML = `
     ${contactsSettings()}
     ${(() => { try { return micSettings(); } catch (e) { return ''; } })()}
+    ${pieceTypesSettings()}
     <section class="card">
       <h2>${icon('plus')}New dispatch</h2>
       <p class="card-note">How each new dispatch starts. You can still change it on each one.</p>
       <div class="setting"><span class="grow">Payment</span><div class="seg set-seg" role="radiogroup" aria-label="Payment starts as">${[['prepaid', 'Prepaid'], ['collect', 'Collect']].map(([v, l]) => `<label><input type="radio" name="set-nd-pay" value="${v}" data-nd-def="payment"${ndDefaults().payment === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
-      <div class="setting"><span class="grow">Pieces</span><select class="set-select" data-nd-def="type" aria-label="Pieces start as">${ITEM_TYPES.filter((t) => t.id !== 'other').map((t) => `<option value="${t.id}"${ndDefaults().type === t.id ? ' selected' : ''}>1 ${t.one}</option>`).join('')}</select></div>
+      <div class="setting"><span class="grow">Pieces</span><select class="set-select" data-nd-def="type" aria-label="Pieces start as">${pieceDefaultOptions()}</select></div>
     </section>
     ${remindersSettings()}
     ${calendarSettings()}
@@ -8097,6 +8194,10 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'teach-mic': openVoiceLearner(); break;
+    case 'teach-pieces': openVoiceLearner('piece'); break;
+    case 'pt-del': delPieceType(el.dataset.id); break;
+    case 'vl-ptype': voiceLearnPickType(el.dataset.id); break;
+    case 'vl-pforget': pieceForget(el.dataset.heard); break;
     case 'vl-close': closeVoiceLearner(); break;
     case 'vl-rec': voiceLearnRecord(); break;
     case 'vl-pick': voiceLearnPick(el.dataset.name); break;
@@ -8449,12 +8550,16 @@ function voiceListen(h, opts) {
 const VOICE_SHARED_PATH = 'developer/route_planner/voice_aliases';
 const myVoicePath = () => `dispatch_settings/voice_aliases/${S.user.uid}`;
 let voiceAliases = {}, voiceMine = {}, voiceShared = {}, voiceAliasesOn = false;
+// What each person taught the mic for piece types: dispatch_settings/piece_voice/<uid> = { heard words: type id }
+let pieceVoice = {};
+const myPieceVoicePath = () => `dispatch_settings/piece_voice/${S.user.uid}`;
 const voiceMerge = () => { voiceAliases = Object.assign({}, voiceShared, voiceMine); voiceLearnKnown(); };
 function listenVoiceAliases() {
   if (voiceAliasesOn || !db || !S.user) return;
   voiceAliasesOn = true;
   db.ref(myVoicePath()).on('value', (snap) => { voiceMine = snap.val() || {}; voiceMerge(); }, () => { voiceAliasesOn = false; });
   db.ref(VOICE_SHARED_PATH).on('value', (snap) => { voiceShared = snap.val() || {}; voiceMerge(); }, () => {});
+  db.ref(myPieceVoicePath()).on('value', (snap) => { pieceVoice = snap.val() || {}; vKindCache = null; voiceLearnKnown(); }, () => {});
 }
 function vNorm(t) {
   return String(t || '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -8564,6 +8669,27 @@ function voiceNamesInside(text) {
 const V_NUM = { zero: 0, a: 1, an: 1, one: 1, won: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const V_KIND = { box: 'box', boxes: 'box', carton: 'box', cartons: 'box', case: 'box', cases: 'box', pallet: 'pallet', pallets: 'pallet', skid: 'pallet', skids: 'pallet', envelope: 'envelope', envelopes: 'envelope', letter: 'envelope', letters: 'envelope', piece: 'piece', pieces: 'piece', package: 'piece', packages: 'piece', parcel: 'piece', parcels: 'piece', item: 'piece', items: 'piece', bundle: 'bundle', bundles: 'bundle' };
 const V_LBS = /^(pounds?|lbs?|lb)$/;
+/* The words the mic takes as a piece type: the built-in ones, every piece type added in Settings
+   ("bag", "bags"), and what this person taught it (Settings › Piece types › Teach the mic).
+   Words of more than one ("tire rim") are swapped for one made-up word before reading. */
+let vKindCache = null;
+function vKinds() {
+  if (vKindCache) return vKindCache;
+  const ok = new Set(ITEM_TYPES.map((t) => t.id));
+  const single = Object.assign({}, V_KIND), multi = [];
+  const add = (heard, id) => {
+    const h = vNorm(heard);
+    if (!h || !ok.has(id)) return;
+    if (h.includes(' ')) multi.push({ h, id }); else single[h] = id;
+  };
+  ITEM_TYPES.filter((t) => t.custom).forEach((t) => { add(t.one, t.id); add(t.many, t.id); });
+  Object.keys(pieceVoice).forEach((h) => add(h, pieceVoice[h]));
+  multi.sort((a, b) => b.h.length - a.h.length).forEach((m, i) => { m.tok = `kindword${i}x`; single[m.tok] = m.id; });
+  vKindCache = { single, multi };
+  return vKindCache;
+}
+let VK = V_KIND; // the word list voiceParse is reading with
+rebuildItemTypes();
 const V_TO = /^(to|too|two|2|for|four|4|into)$/; // "for" and "to" often come out as "4" or "2"
 const vWord = (w) => String(w || '').toLowerCase().replace(/[^a-z0-9.]/g, '').replace(/\.$/, '');
 // A number said at word i (digits or words like "two hundred fifty"): { n, len } or null
@@ -8571,7 +8697,7 @@ function vNumber(ws, i) {
   const w = ws[i];
   if (/^\d+(\.\d+)?$/.test(w)) return { n: +w, len: 1 };
   if (!(w in V_NUM)) return null;
-  if ((w === 'a' || w === 'an' || w === 'won') && !V_KIND[ws[i + 1]]) return null;
+  if ((w === 'a' || w === 'an' || w === 'won') && !VK[ws[i + 1]]) return null;
   let n = V_NUM[w], len = 1;
   if (n >= 20 && n < 100 && V_NUM[ws[i + 1]] > 0 && V_NUM[ws[i + 1]] < 10) { n += V_NUM[ws[i + 1]]; len++; }
   if (ws[i + len] === 'hundred') {
@@ -8585,6 +8711,10 @@ function vNumber(ws, i) {
 // "GNR Electric to AAA Bobcat, one box, 25 pounds" -> { pickup, delivery, items, payment, po, note }
 // startLeg: the name box the cursor was in, so a single name goes there.
 function voiceParse(text, startLeg) {
+  const K = vKinds();
+  VK = K.single;
+  // Piece types said in more than one word become one word: "two tire rims" -> "two kindword0x"
+  K.multi.forEach((m) => { text = String(text || '').replace(new RegExp(`\\b${m.h.split(' ').join('[^a-z0-9]+')}\\b`, 'gi'), m.tok); });
   // "triple A" -> "AAA", "1,200" -> "1200"
   const raw = String(text || '').replace(/(\d),(\d{3})/g, '$1$2').replace(/\b(triple|double) ([a-z])\b/gi, (m, n, l) => l.repeat(n.toLowerCase() === 'triple' ? 3 : 2)).split(/\s+/).filter(Boolean);
   const ws = raw.map(vWord);
@@ -8592,9 +8722,9 @@ function voiceParse(text, startLeg) {
   // Where the names stop: the first count, kind, weight, payment, PO or note
   const isTail = (i) => {
     const w = ws[i];
-    if (V_KIND[w] || V_LBS.test(w) || /^(collect|prepaid|prepay|po|note|notes)$/.test(w) || (w === 'pre' && ws[i + 1] === 'paid') || (w === 'purchase' && ws[i + 1] === 'order')) return true;
+    if (VK[w] || V_LBS.test(w) || /^(collect|prepaid|prepay|po|note|notes)$/.test(w) || (w === 'pre' && ws[i + 1] === 'paid') || (w === 'purchase' && ws[i + 1] === 'order')) return true;
     const num = vNumber(ws, i);
-    return !!(num && (V_KIND[ws[i + num.len]] || V_LBS.test(ws[i + num.len] || '')));
+    return !!(num && (VK[ws[i + num.len]] || V_LBS.test(ws[i + num.len] || '')));
   };
   let cut = ws.findIndex((w, i) => isTail(i));
   if (cut < 0) cut = ws.length;
@@ -8607,7 +8737,7 @@ function voiceParse(text, startLeg) {
       let j = i + (w === 'po' ? 1 : 2);
       if (ws[j] === 'number' || ws[j] === 'no' || ws[j] === 'is') j++;
       const po = [];
-      while (j < ws.length && /\d/.test(ws[j]) && !V_KIND[ws[j + 1]] && !V_LBS.test(ws[j + 1] || '')) po.push(raw[j].replace(/[^A-Za-z0-9-]/g, '')), j++;
+      while (j < ws.length && /\d/.test(ws[j]) && !VK[ws[j + 1]] && !V_LBS.test(ws[j + 1] || '')) po.push(raw[j].replace(/[^A-Za-z0-9-]/g, '')), j++;
       if (po.length) out.po = po.join('');
       i = j; continue;
     }
@@ -8615,9 +8745,9 @@ function voiceParse(text, startLeg) {
     if (w === 'prepaid' || w === 'prepay' || (w === 'pre' && ws[i + 1] === 'paid')) { out.payment = 'prepaid'; i += w === 'pre' ? 2 : 1; continue; }
     const num = vNumber(ws, i);
     const next = num ? ws[i + num.len] || '' : '';
-    if (num && V_KIND[next]) { cur = { qty: num.n, type: V_KIND[next], weight: '' }; out.items.push(cur); i += num.len + 1; continue; }
+    if (num && VK[next]) { cur = { qty: num.n, type: VK[next], weight: '' }; out.items.push(cur); i += num.len + 1; continue; }
     if (num && V_LBS.test(next)) { if (!cur) { cur = { qty: 1, type: '', weight: '' }; out.items.push(cur); } cur.weight = num.n; i += num.len + 1; continue; }
-    if (V_KIND[w]) { cur = { qty: 1, type: V_KIND[w], weight: '' }; out.items.push(cur); i++; continue; }
+    if (VK[w]) { cur = { qty: 1, type: VK[w], weight: '' }; out.items.push(cur); i++; continue; }
     i++;
   }
   // The names: try each "to"/"for" as the split and keep the one where both sides look most like customers
@@ -9064,12 +9194,22 @@ function voiceForget(heard) {
   db.ref(`${myVoicePath()}/${heard}`).remove().catch((e) => voiceLearnStatus(`Couldn’t remove it: ${e.message}`, 'err'));
   voiceLearnKnown();
 }
-let vlRec = null;
+let vlRec = null, vlMode = 'customer', vlType = ''; // vlMode 'piece': teaching piece types
 const vlName = () => { const t = ($('#vl-name') && $('#vl-name').value.trim().toLowerCase()) || ''; return Object.keys(S.lookup).find((n) => n.toLowerCase() === t) || ''; };
-function openVoiceLearner() {
+function openVoiceLearner(mode) {
   listenVoiceAliases();
+  vlMode = mode === 'piece' ? 'piece' : 'customer';
+  vlType = '';
   const ov = $('#vl-ov');
-  $('#vl-body').innerHTML = `<div class="vl" data-vl>
+  $('#vl-body').innerHTML = vlMode === 'piece' ? `<div class="vl" data-vl>
+      <div class="vl-label">1 · Piece type</div>
+      <div class="vl-chips vl-types" id="vl-types"></div>
+      <div class="vl-label" style="margin-top:12px">2 · Say it</div>
+      <button class="vl-rec" id="vl-rec" type="button" data-act="vl-rec">${icon('mic')}<span id="vl-rec-t">Tap to record</span></button>
+      <p class="vl-status" id="vl-status" role="status" hidden></p>
+      <div class="vl-known" id="vl-known" hidden></div>
+      <p class="card-note" style="margin-top:10px">Say it the way you do on a dispatch, like "two bags". Record 2 or 3 times. What the phone hears is saved for you only, so the mic picks the right type next time.</p>
+    </div>` : `<div class="vl" data-vl>
       <label class="vl-label" for="vl-name">1 · Customer</label>
       <div class="field"><input id="vl-name" placeholder="Start typing a customer name" autocomplete="off" autocapitalize="words" enterkeyhint="done"><div class="ac-list" id="vl-ac" role="listbox" hidden></div></div>
       <label class="vl-label" style="margin-top:12px">2 · Say their name</label>
@@ -9082,6 +9222,7 @@ function openVoiceLearner() {
   ov.hidden = false;
   if (!vlOpen) { vlOpen = true; vlReturn = document.activeElement; history.pushState({ vl: true }, ''); }
   syncLayers();
+  if (vlMode === 'piece') { voiceLearnTypes(); return; }
   const input = $('#vl-name');
   input.addEventListener('input', () => { voiceLearnSuggest(); voiceLearnKnown(); voiceLearnStatus(''); });
   setTimeout(() => input.focus(), 80);
@@ -9116,6 +9257,12 @@ function voiceLearnPick(name) {
 function voiceLearnKnown() {
   const box = $('#vl-known');
   if (!box) return;
+  if (vlMode === 'piece') {
+    const heard = vlType ? Object.keys(pieceVoice).filter((k) => pieceVoice[k] === vlType) : [];
+    box.hidden = !heard.length;
+    box.innerHTML = heard.length ? `<div class="vl-label">Already taught</div><div class="vl-chips">${heard.map((k) => `<span class="vl-chip">${esc(k)}<button type="button" data-act="vl-pforget" data-heard="${esc(k)}" aria-label="Forget ${esc(k)}">✕</button></span>`).join('')}</div>` : '';
+    return;
+  }
   const name = vlName();
   const heard = name ? Object.keys(voiceMine).filter((k) => voiceMine[k] === name) : [];
   box.hidden = !heard.length;
@@ -9128,8 +9275,72 @@ function voiceLearnStatus(text, kind) {
   el.textContent = text || '';
   el.className = `vl-status${kind ? ` ${kind}` : ''}`;
 }
+/* ---------- Teach the mic piece types (Settings › Piece types) ---------- */
+function voiceLearnTypes() {
+  const box = $('#vl-types');
+  if (!box) return;
+  if (vlType && !ITEM_TYPES.some((t) => t.id === vlType)) vlType = '';
+  box.innerHTML = ITEM_TYPES.filter((t) => t.id !== 'other').map((t) => `<button type="button" class="vl-type${t.id === vlType ? ' on' : ''}" data-act="vl-ptype" data-id="${esc(t.id)}" aria-pressed="${t.id === vlType}">${esc(t.label)}</button>`).join('');
+  voiceLearnKnown();
+}
+function voiceLearnPickType(id) { vlType = id; voiceLearnStatus(''); voiceLearnTypes(); }
+// Words that already mean something else to the mic can't become a piece type
+const V_NOT_PIECE = /^(a|an|and|the|to|too|for|into|of|with|at|from|collect|prepaid|prepay|pre|paid|po|note|notes|purchase|order|number|no|is|pounds?|lbs?|lb|hundred)$/;
+function canTeachPiece(heard, id) {
+  if (!heard || heard.length > 40 || /[.#$[\]/]/.test(heard)) return false;
+  const words = heard.split(' ');
+  if (words.every((w) => V_NOT_PIECE.test(w) || /^\d+$/.test(w) || w in V_NUM)) return false;
+  if (V_KIND[heard] && V_KIND[heard] !== id) return false; // "box" stays boxes
+  if (customerIndex().exact[heard]) return false; // a customer's whole name stays that customer
+  return true;
+}
+// "two bags" -> "bags": the count in front isn't part of the word
+const pieceHeard = (h) => vNorm(h).split(' ').filter((w, i, a) => !(i === 0 && a.length > 1 && (/^\d+$/.test(w) || w in V_NUM))).join(' ');
+function pieceForget(heard) {
+  if (!heard || /[.#$[\]/]/.test(heard) || !S.user) return;
+  delete pieceVoice[heard];
+  vKindCache = null;
+  db.ref(`${myPieceVoicePath()}/${heard}`).remove().catch((e) => voiceLearnStatus(`Couldn’t remove it: ${e.message}`, 'err'));
+  voiceLearnKnown();
+}
+function pieceLearnRecord() {
+  const t = ITEM_TYPES.find((x) => x.id === vlType);
+  if (!t) { voiceLearnStatus('Pick a piece type first.', 'err'); return; }
+  const btn = $('#vl-rec'), label = $('#vl-rec-t');
+  btn.classList.add('on');
+  label.textContent = 'Listening… tap to stop';
+  voiceLearnStatus('');
+  vlRec = voiceListen({
+    text: (x) => { label.textContent = `Hearing: ${x}`; },
+    end: (x, err, alts) => {
+      vlRec = null;
+      if (!btn.isConnected) return;
+      btn.classList.remove('on');
+      label.textContent = 'Tap to record';
+      if (err === 'denied') { voiceLearnStatus('The microphone is blocked. Allow it in the phone’s settings for this app.', 'err'); return; }
+      const heard = Array.from(new Set([x].concat(alts || []).map(pieceHeard).filter(Boolean)));
+      if (!heard.length) { voiceLearnStatus('Didn’t hear anything. Tap the mic and try again.', 'err'); return; }
+      const K = vKinds().single;
+      const fresh = heard.filter((h) => canTeachPiece(h, t.id) && K[h] !== t.id);
+      if (!fresh.length) {
+        const known = heard.some((h) => K[h] === t.id);
+        const other = heard.map((h) => K[h]).find((id) => id && id !== t.id);
+        const o = other && ITEM_TYPES.find((y) => y.id === other);
+        voiceLearnStatus(known ? `Saved. The mic already hears ${t.label} right.` : o ? `The phone heard ${o.label}, another type, so nothing was taught. Try again.` : `The phone heard "${heard[0]}". That can’t be a piece type. Try again.`, known ? 'ok' : 'err');
+        return;
+      }
+      const updates = {};
+      fresh.forEach((h) => { updates[h] = t.id; pieceVoice[h] = t.id; });
+      vKindCache = null;
+      db.ref(myPieceVoicePath()).update(updates)
+        .then(() => { voiceLearnStatus(`Saved. Saying "${t.many}" with the mic should now pick ${t.label}.`, 'ok'); voiceLearnKnown(); })
+        .catch((e) => voiceLearnStatus(`Couldn’t save: ${e.message}`, 'err'));
+    }
+  });
+}
 function voiceLearnRecord() {
   if (vlRec) { vlRec.stop(); return; }
+  if (vlMode === 'piece') { pieceLearnRecord(); return; }
   const typed = $('#vl-name').value.trim();
   const name = vlName();
   if (!name) { voiceLearnStatus(typed ? `"${typed}" isn’t in the customers. Pick one from the list.` : 'Pick a customer first.', 'err'); return; }

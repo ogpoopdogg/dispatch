@@ -1250,6 +1250,53 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('#vl-rec');
       await pg.evaluate(() => __say('AAA Bobcat', true));
       await pg.waitForFunction(() => /another customer/.test(document.getElementById('vl-status').textContent));
+      await pg.click('[data-act=vl-close]');
+      await pg.waitForSelector('#vl-ov', { state: 'hidden' });
+      // Piece types (Settings): add "bags" -> Bags, shared; the form, the default and the mic know it
+      await pg.fill('#pt-card input[name=one]', 'Bags');
+      await pg.press('#pt-card input[name=one]', 'Enter');
+      await pg.waitForFunction(() => { const v = window.__fakeDb.get('dispatch_settings/piece_types/bag'); return v && v.one === 'bag' && v.many === 'bags'; });
+      await pg.waitForSelector('#pt-card .pt-mine:has-text("Bags")');
+      assert.strictEqual(await pg.inputValue('#pt-card input[name=one]'), '', 'the box empties once added');
+      assert.ok(await pg.evaluate(() => [...document.querySelectorAll('[data-nd-def=type] option')].some((o) => o.value === 'c_bag' && o.textContent === '1 bag')), 'Pieces start as can be a bag');
+      await pg.fill('#pt-card input[name=one]', 'skid');
+      await pg.press('#pt-card input[name=one]', 'Enter');
+      await pg.waitForFunction(() => [...document.querySelectorAll('.toast')].some((x) => /already takes "skid" as Pallets/.test(x.textContent)));
+      assert.strictEqual(await said('GNR Electric to AAA Bobcat two bags 10 pounds'), 'GNR Electric|AAA Bobcat|2 bags 10 lbs||');
+      assert.strictEqual(await said('GNR Electric to AAA Bobcat a bag'), 'GNR Electric|AAA Bobcat|1 bag||');
+      assert.strictEqual(await pg.evaluate(() => itemsText([{ qty: 1, type: 'c_bag' }, { qty: 3, type: 'box' }])), '1 bag, 3 boxes', 'driver text reads like the built-in ones');
+      // Two words work too
+      await pg.evaluate(() => __fakeDb.put('dispatch_settings/piece_types/tire-rim', { one: 'tire rim', many: 'tire rims', t: 1 }));
+      await pg.waitForSelector('#pt-card .pt-mine:has-text("Tire rims")');
+      assert.strictEqual(await said('GNR Electric to AAA Bobcat four tire rims collect'), 'GNR Electric|AAA Bobcat|4 tire rims|collect|');
+      await shot(pg, 'piece-types');
+      // Teach the mic piece types: pick Bags, say "two backs", "backs" is saved as bags for this person
+      await pg.click('[data-act=teach-pieces]');
+      await pg.click('#vl-rec');
+      await pg.waitForFunction(() => /Pick a piece type/.test(document.getElementById('vl-status').textContent));
+      await pg.click('[data-act=vl-ptype][data-id=c_bag]');
+      await pg.click('#vl-rec');
+      await pg.evaluate(() => __say('two backs', true));
+      await pg.waitForFunction(() => (window.__fakeDb.get('dispatch_settings/piece_voice/staff1') || {}).backs === 'c_bag');
+      await pg.waitForSelector('#vl-known .vl-chip:has-text("backs")');
+      await shot(pg, 'piece-teach');
+      assert.strictEqual(await said('GNR Electric to AAA Bobcat three backs'), 'GNR Electric|AAA Bobcat|3 bags||');
+      // A word that means another type isn't taught
+      await pg.click('#vl-rec');
+      await pg.evaluate(() => __say('boxes', true));
+      await pg.waitForFunction(() => /another type/.test(document.getElementById('vl-status').textContent));
+      await pg.click('[data-act=vl-pforget][data-heard=backs]');
+      await pg.waitForFunction(() => !(window.__fakeDb.get('dispatch_settings/piece_voice/staff1') || {}).backs);
+      await pg.click('[data-act=vl-close]');
+      await pg.waitForSelector('#vl-ov', { state: 'hidden' });
+      // Remove: gone from the list, Undo brings it back
+      await pg.click('[data-act=pt-del][data-id=c_bag]');
+      await pg.waitForFunction(() => !window.__fakeDb.get('dispatch_settings/piece_types/bag'));
+      await pg.waitForSelector('#pt-card .pt-mine:has-text("Bags")', { state: 'detached' });
+      await pg.click('.toast button:has-text("Undo")');
+      await pg.waitForSelector('#pt-card .pt-mine:has-text("Bags")');
+      // The New dispatch form lists it
+      assert.ok(await pg.evaluate(() => { openNewDispatch(); return [...document.querySelectorAll('[data-nd-type] option')].some((o) => o.value === 'c_bag' && o.textContent === 'Bags'); }), 'New dispatch can pick Bags');
       assert.deepStrictEqual(p5.errors, []);
       await pg.close();
     }
