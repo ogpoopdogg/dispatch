@@ -167,7 +167,9 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await page.click('.tabbar [data-tab=today]');
     await page.waitForSelector('#panel-today:not([hidden]) .td-row');
     assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.td-row .td-chip')].map((b) => b.textContent)), ['Mike']);
-    assert.match(await page.textContent('.td-row'), /Acme Supply→Smith Co#1190/);
+    assert.strictEqual(await page.textContent('.td-row .td-p'), 'Acme Supply');
+    assert.strictEqual(await page.textContent('.td-row .td-dl'), '→Smith Co');
+    assert.match(await page.textContent('.td-row .td-side'), /#1190Mike$/);
     assert.match(await page.textContent('#td-sub'), /1 sent today/);
     assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('#td-drv option')].map((o) => o.textContent)), ['All drivers (1)', 'Mike (1)']);
     await page.fill('#td-q', 'smith');
