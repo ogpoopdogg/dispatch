@@ -6646,8 +6646,10 @@ function spListen() {
     try {
       const r = await askPollNow();
       out = r.ok ? r.data : null;
-    } catch (e) { /* next tick tries again */ }
+      if (!r.ok) sp.gpsWhy = gpsWhyText(r.status, r.data);
+    } catch (e) { sp.gpsWhy = navigator.onLine === false ? 'This phone has no internet.' : 'Could not reach the GPS server.'; /* next tick tries again */ }
     if (!popOpen || run !== sp.gpsRun) return; // the panel closed or started over meanwhile
+    if (out && out.paj === 'failed') sp.gpsWhy = 'The GPS company did not answer.';
     if (!out || out.paj === 'failed') { if (sp.gps === 'wait') spGpsDone(false); return; }
     if (sp.gps === 'live') return;
     // 'polled': the new spots are already saved and reach this phone a moment later.
@@ -6660,6 +6662,15 @@ function spListen() {
   poll();
   sp.poll = setInterval(poll, 15000);
 }
+/* Why live GPS failed, in plain words, so the dispatcher (and Justin) can tell what to fix.
+   pollNow answers 401 when the sign-in is old and 403 when this login is not on Route Watcher's
+   allowed list (developer/dispatch_dashboard/allowed_users) or not an @ec.com login. */
+function gpsWhyText(status, data) {
+  const em = (auth && auth.currentUser && auth.currentUser.email) || 'this login';
+  if (status === 403) return `${em} is not allowed live GPS. Add it to Route Watcher's allowed users.`;
+  if (status === 401) return 'Sign-in is old. Sign out and back in.';
+  return `The GPS server said no (${status || 'no answer'}${data && data.error ? `: ${data.error}` : ''}).`;
+}
 function spStop() { clearInterval(sp.poll); sp.poll = 0; sp.pollFn = null; clearTimeout(sp.gpsTo); clearTimeout(sp.gpsHide); sp.gpsRun = (sp.gpsRun || 0) + 1; }
 /* Live GPS check: when the panel opens, the vans on this phone are only as new as the last time
    anyone asked for GPS. The driver buttons stay locked (dimmed, a spinner on top) until fresh spots
@@ -6670,7 +6681,7 @@ const GPS_OLD_MS = 10 * 60000; // a spot older than this shows its age on the dr
 function spGpsWait() {
   clearTimeout(sp.gpsTo); clearTimeout(sp.gpsHide);
   sp.gpsRun = (sp.gpsRun || 0) + 1;
-  Object.assign(sp, { gps: 'wait', gpsT0: performance.now(), gpsNext: false });
+  Object.assign(sp, { gps: 'wait', gpsT0: performance.now(), gpsNext: false, gpsWhy: '' });
   sp.gpsTo = setTimeout(() => spGpsDone(false), GPS_WAIT_MAX);
   spGpsUi();
 }
@@ -6681,6 +6692,10 @@ function spGpsDone(ok) {
   sp.gpsNext = false;
   sp.gpsSecs = (performance.now() - sp.gpsT0) / 1000;
   sp.gps = ok ? 'live' : 'failed';
+  if (!ok) {
+    if (!sp.gpsWhy) sp.gpsWhy = sp.got.vans ? 'The GPS server did not answer in 12 s.' : 'Van spots could not be read.';
+    toast(`No live GPS. ${sp.gpsWhy}`, 'error', 7000);
+  }
   spGpsUi();
   spRender();
 }

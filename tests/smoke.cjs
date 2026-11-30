@@ -974,6 +974,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForSelector('#nd-pop:not([hidden]) #nd-pop-list [data-hold-driver]');
       await pg.waitForFunction(() => !document.querySelector('.sp-card').classList.contains('gps-wait'), null, { timeout: 5000 });
       assert.match(await pg.textContent('#sp-gps'), /No live GPS/);
+      assert.match(await pg.textContent('#toasts'), /No live GPS\. The GPS server said no \(500/, 'says why live GPS failed');
       assert.match((await sub('Mike')).t, /^Van 1 · (just now|\d min old)$/, 'with no live GPS every van shows its age');
       await shot(pg, 'send-gps-failed');
       assert.ok(polls >= 2, 'asked for GPS each time the panel opened');
