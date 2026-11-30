@@ -2163,9 +2163,6 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
     <button class="banner banner-msg" type="button" id="msg-banner" data-act="msg-banner" hidden>
       <svg class="i"><use href="#i-chat"/></svg><span class="grow" id="msg-banner-text"></span><span class="banner-pill">Open</span>
     </button>
-    <button class="banner banner-alert" type="button" id="alert-banner" data-act="ack-all" hidden>
-      <svg class="i"><use href="#i-bell"/></svg><span class="grow" id="alert-text"></span><span class="banner-pill">Got it</span>
-    </button>
   </div>
   <!-- Ordered for the right thumb: the most used buttons are on the right -->
   <nav class="tabbar" aria-label="Main">
@@ -2223,7 +2220,7 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
    E&C Dispatch – receives customer pickup requests live,
    alerts with sound + visuals, and copies the dispatch text.
    ========================================================= */
-const REPEAT_ALARM_MS = 20000;   // how often the alarm repeats until someone taps "Got it"
+const REPEAT_ALARM_MS = 20000;   // how often the alarm repeats until every new job has been opened
 const REMINDER_DEFAULTS = { enabled: true, start: '06:30', end: '17:00', days: [1, 2, 3, 4, 5] }; // same as functions/reminders.js
 /* Whether dispatch is working right now: Settings > Work hours (dispatch_settings/reminders), not on a
    holiday or a day closed in Days closed. Alarms, buzzes and notifications only sound then (the server's
@@ -2480,9 +2477,18 @@ function saveAcked() {
    One booked for a later day still alerts on its day, like a customer's. */
 const isQuiet = (r) => r.source === 'dispatcher' && (r.when !== 'scheduled' || isFuture(r) || r.scheduled_for === localDateStr(new Date(r.created_at || 0)));
 function ackQuiet() { Object.entries(S.pending).forEach(([id, r]) => { if (isQuiet(r)) acked.add(alertKey(id, r)); }); }
-const unacked = () => Object.entries(S.pending).filter(([id, r]) => !acked.has(alertKey(id, r)));
+/* A job stays green (and alarms) until someone opens it. Opening saves seen_at on the request, so it goes
+   for every dispatcher at once (Justin: "everyone"). A customer change after that, or the day a booked job
+   comes due, makes it new again until it's opened again. */
+function seenNeed(r) {
+  let t = (r && (r.updated_at || r.created_at)) || 0;
+  if (r && r.when === 'scheduled' && r.scheduled_for && !isFuture(r)) t = Math.max(t, parseLocalDate(r.scheduled_for).getTime());
+  return t;
+}
+const seenByAll = (r) => !!(r && typeof r.seen_at === 'number' && r.seen_at >= seenNeed(r));
+const isAcked = (id, r) => acked.has(alertKey(id, r)) || seenByAll(r);
+const unacked = () => Object.entries(S.pending).filter(([id, r]) => !isAcked(id, r));
 function ack(id) { markSeen(id); clearAlert(`request-${id}`); const r = S.pending[id]; if (!r || acked.has(alertKey(id, r))) return; acked.add(alertKey(id, r)); saveAcked(); refreshAlarm(); renderAll(); }
-function ackAll() { Object.entries(S.pending).forEach(([id, r]) => { acked.add(alertKey(id, r)); markSeen(id); }); saveAcked(); refreshAlarm(); renderAll(); }
 
 /* ---------------- Edited dispatch text (kept for DONE_DAYS) ----------------
    Keyed to the request's version, so a customer change brings back the fresh text. */
@@ -2873,7 +2879,7 @@ function syncAlerts() {
     if (!S.user || !S.loaded || S.fromCache || document.visibilityState !== 'visible') return;
     clearAlerts((t) => {
       let m = /^request-(.+)$/.exec(t);
-      if (m) { const r = S.pending[m[1]]; return r ? acked.has(alertKey(m[1], r)) : !cancelledReq(m[1]); }
+      if (m) { const r = S.pending[m[1]]; return r ? isAcked(m[1], r) : !cancelledReq(m[1]); }
       m = /^msg-(.+)$/.exec(t);
       if (m) return msgReadReady && !coUnread(m[1]);
       if (t === 'queue-reminder') return !queueList().length || S.tab === 'queue'; // the queue is on screen
@@ -2903,9 +2909,7 @@ let titleTimer = null;
 let lastAlarmKeys = new Set();
 function refreshAlarm() {
   const list = unacked();
-  const banner = $('#alert-banner');
   if (!list.length) {
-    banner.hidden = true;
     updateSoundUi();
     clearInterval(alarmTimer); alarmTimer = null;
     clearInterval(titleTimer); titleTimer = null;
@@ -2913,13 +2917,8 @@ function refreshAlarm() {
     lastAlarmKeys = new Set();
     return;
   }
-  // Banner text
+  // No bar at the bottom any more (Justin, 2026-11-30): the green jobs show what's new
   const first = list[0][1];
-  const sched = isFuture(first);
-  $('#alert-text').innerHTML = list.length === 1
-    ? `${sched ? 'New scheduled request' : first.updated_at ? 'Request updated' : 'New request'} #${esc(first.ref_no)}<small>${esc(first.company_name || '')}: ${esc(forText(first))}${sched ? `, for ${esc(fmtDay(first.scheduled_for))}` : ''}</small>`
-    : (() => { const now = list.filter(([, r]) => !isFuture(r)).length, later = list.length - now; return `${[now ? `${now} new` : '', later ? `${later} later` : ''].filter(Boolean).join(' \u00b7 ')}<small>Tap to mark seen</small>`; })();
-  banner.hidden = false;
   updateSoundUi();
 
   // Fire immediately for anything we haven't alarmed for yet in this session
@@ -2950,8 +2949,7 @@ function updateSoundUi() {
     btn.style.color = S.settings.sound ? '' : '#f0524f';
   }
   const banner = $('#sound-banner');
-  // One bar at a time: while the alert shows, tapping it turns sound on too
-  if (banner) banner.hidden = !(S.settings.sound && !audioReady() && S.user && !$('#view-app').hidden) || !$('#alert-banner').hidden;
+  if (banner) banner.hidden = !(S.settings.sound && !audioReady() && S.user && !$('#view-app').hidden);
 }
 
 /* =========================================================
@@ -3461,7 +3459,7 @@ let enterIdx = 0;
 /* A small card: number, company, tags, the route and Send to driver. "Text" opens the text and
    the address switch; the ⋯ button holds Details, Schedule for later and Remove. */
 function jobCard(id, r, full) {
-  const unseen = !acked.has(alertKey(id, r));
+  const unseen = !isAcked(id, r);
   const fresh = !shownCards.has(id);
   shownCards.add(id);
   const enter = full ? (full.anim ? ` ${full.anim}` : '') : fresh ? ` enter" style="animation-delay:${Math.min(enterIdx++, 6) * 45}ms` : '';
@@ -3561,7 +3559,7 @@ function fullCard(id, r, { unseen, tags, chips, enter }) {
 const Q = { id: null, idx: 0, shown: null, anim: '', drawn: new Set() };
 function qList(list, anim) {
   const rows = list.map(([id, r], i) => {
-    const unseen = !acked.has(alertKey(id, r));
+    const unseen = !isAcked(id, r);
     const disp = byDispatcher(r);
     const collect = r.payment === 'collect';
     const unread = unreadMsgs(id);
@@ -4662,9 +4660,10 @@ function openDetails(id, refresh) {
 const seenSent = new Set();
 function markSeen(id) {
   const r = S.pending[id];
-  if (!r || r.seen_at || r.source === 'dispatcher' || seenSent.has(id) || !db || !S.user || S.fromCache) return;
-  seenSent.add(id);
-  db.ref(`requests/${id}/seen_at`).set(TS).catch(() => { seenSent.delete(id); });
+  const k = `${id}|${seenNeed(r)}`;
+  if (!r || seenByAll(r) || seenSent.has(k) || !db || !S.user || S.fromCache) return;
+  seenSent.add(k);
+  db.ref(`requests/${id}/seen_at`).set(TS).catch(() => { seenSent.delete(k); });
 }
 // "14:00" -> "2:00 pm"
 const fmtHM = (hm) => {
@@ -8007,7 +8006,6 @@ document.addEventListener('click', async (e) => {
       break;
     case 'load-more': loadMore(); break;
     case 'sheet-close': closeSheet(); break;
-    case 'ack-all': ackAll(); switchTab(scheduledList().length && !queueList().length ? 'scheduled' : 'queue'); break;
     case 'dispatch': if (sheetOpen) _hideSheet(); dispatch(id); break;
     case 'pick-driver': pickDriver(id); break;
     case 'resend-driver': resendDriver(id); break;

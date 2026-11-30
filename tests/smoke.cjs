@@ -86,6 +86,11 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.strictEqual(await page.getAttribute('#queue-list .qrow >> nth=0', 'data-id'), 'r1', 'the oldest job at the top');
     assert.strictEqual(await page.locator('#queue-list .qrow.unseen').count(), 2, 'not opened yet: glowing');
     assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('#queue-list .qrow.unseen')).backgroundImage), /rgba\(22, 163, 74/, 'and the whole row has a light green tint');
+    assert.strictEqual(await page.locator('#alert-banner, [data-act=ack-all]').count(), 0, 'no Got it bar at the bottom: the green rows are enough');
+    // Someone else opens a job (their phone saves seen_at): it stops being green here too
+    await page.evaluate(() => window.__fakeDb.put('requests/r2/seen_at', Date.now() + 1000));
+    await page.waitForFunction(() => !document.querySelector('#queue-list .qrow[data-id=r2]').classList.contains('unseen'));
+    assert.ok(await page.evaluate(() => document.querySelector('#queue-list .qrow[data-id=r1]').classList.contains('unseen')), 'the other job stays green until it is opened');
     assert.match(await page.textContent('#queue-list .qrow >> nth=0'), /(Sun|Mon|Tue|Wed|Thu|Fri|Sat) [A-Z][a-z]{2} \d+/, 'submitted day of the week on the button');
     assert.match(await page.textContent('#queue-list .qrow >> nth=0'), /Customer/, 'customer requests are labelled');
     // The numbers sit in the pinned top bar
@@ -115,8 +120,10 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.ok(await page.evaluate(() => !document.body.classList.contains('q-fit')), 'the card is not squeezed to the screen');
     await page.evaluate(() => setEdit('r1', 'Acme Supply for Smith Co, 2 boxes, Prepaid, ' + 'use the side door by the loading dock and ask for Dave at the front desk, '.repeat(6)));
     assert.ok(await page.evaluate(() => { const ta = document.querySelector('#queue-list .job.full textarea[data-edit]'); return ta.scrollHeight <= ta.clientHeight + 2 && ta.clientHeight > 150; }), 'every word of a long driver text shows');
+    const tallH = await page.evaluate(() => document.querySelector('#queue-list .job.full textarea[data-edit]').clientHeight);
     await page.evaluate(() => setEdit('r1', null));
-    assert.ok(await page.evaluate(() => { const ta = document.querySelector('#queue-list .job.full textarea[data-edit]'); return ta.scrollHeight <= ta.clientHeight + 2 && ta.clientHeight < 120; }), 'and it shrinks back');
+    // (it may still fill the free space under it, so it only has to get clearly shorter)
+    assert.ok(await page.evaluate((h) => { const ta = document.querySelector('#queue-list .job.full textarea[data-edit]'); return ta.scrollHeight <= ta.clientHeight + 2 && ta.clientHeight < h - 60; }, tallH), 'and it shrinks back');
     // No Back to all jobs bar: the Waiting number has an arrow and pulses harder; one tap goes back
     assert.strictEqual(await page.locator('.qback, [data-act=q-back]').count(), 0, 'no Back to all jobs button');
     assert.ok(await page.evaluate(() => { const b = document.querySelector('#queue-kpis .kp-wait'); return b.classList.contains('back') && !!b.querySelector('.kp-arrow') && getComputedStyle(b).animationName.includes('kpBack'); }), 'Waiting shows a back arrow and pulses');
@@ -345,7 +352,6 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await page.evaluate(() => { window.__fakeDb.put('requests/r1/pickup/address', '88 Victoria Ave'); window.__fakeDb.put('requests/r1/updated_at', Date.now()); });
     await page.waitForSelector('.job-changed');
     assert.match(await page.textContent('.job-changed'), /Pickup address \(was 12 Main St\)/);
-    await page.click('[data-act=ack-all]').catch(() => {});
     await shot(page, 'queue');
     // The text is on every card, ready to edit (no pencil)
     {
