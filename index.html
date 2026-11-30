@@ -5274,24 +5274,30 @@ function deskRender() {
     desk.map = new google.maps.Map($('#desk-map'), { center: { lat: 49.8485, lng: -99.9501 }, zoom: 11, disableDefaultUI: true, zoomControl: true, gestureHandling: 'greedy', clickableIcons: false, styles: MAP_STYLE });
     desk.fitted = false;
   }
+  vanSpreadWatch(desk.map, deskRender);
   vanMapDraw(desk, (id) => openDetails(id));
 }
 // Vans and waiting pickups on a map (st = desk or the Map page). Returns how many of each are shown.
 function vanMapDraw(st, onPin, onVan) {
   const b = new google.maps.LatLngBounds();
   const live = new Set();
-  Object.entries(sp.vans || {}).forEach(([id, v]) => {
+  const all = Object.entries(sp.vans || {}).map(([id, v]) => {
     const L = v && v.lastLocation;
-    if (!L || !isFinite(+L.lat) || !isFinite(+L.lng)) return;
+    if (!L || !isFinite(+L.lat) || !isFinite(+L.lng)) return null;
     const nick = spNick(id);
-    const van = { id, pos: { lat: +L.lat, lng: +L.lng }, nick, label: nick || (v.name ? String(v.name) : 'Vehicle'), color: v.color || '#f7c948', heading: headingOf(v.heading), use: vanUse(id), speed: vanSpeed(id) };
+    return { id, pos: { lat: +L.lat, lng: +L.lng }, nick, label: nick || (v.name ? String(v.name) : 'Vehicle'), color: v.color || '#f7c948', heading: headingOf(v.heading), use: vanUse(id), speed: vanSpeed(id) };
+  }).filter(Boolean);
+  const dy = vanSpread(st.map, all);
+  all.forEach((van) => {
+    const id = van.id;
+    van.dy = dy[id] || 0;
     live.add(id);
     let m = st.vans[id];
     if (!m) { m = st.vans[id] = new google.maps.Marker({ map: st.map, position: van.pos, optimized: false }); if (onVan) m.addListener('click', () => onVan(id)); }
     else glide(m, van.pos);
-    const key = `${van.label}|${van.nick ? 1 : 0}|${van.color}|${van.heading}|${van.use}|${van.speed}`;
+    const key = `${van.label}|${van.nick ? 1 : 0}|${van.color}|${van.heading}|${van.use}|${van.speed}|${van.dy}`;
     if (m._key !== key) { m.setIcon(vanIcon(van)); m._key = key; m.setZIndex((van.use === 'online' ? 30 : van.use === 'parked' ? 20 : 10) + (van.nick ? 1 : 0)); }
-    if (nick) b.extend(van.pos);
+    b.extend(van.pos); // every van fits on the first view, signed in or not
   });
   Object.keys(st.vans).forEach((id) => { if (!live.has(id)) { st.vans[id].setMap(null); delete st.vans[id]; } });
   const pins = new Set();
@@ -5395,9 +5401,20 @@ const USE_WORD = { online: 'online', parked: 'parked', idle: 'not in use' };
 // One driver button (Map page and the full Send map): colour square, name, van, status dot
 function drvBtn(x, on, act, extra) {
   const use = vanUse(x.van);
-  return `<button type="button" class="mt-drv${on ? ' on' : ''}" data-act="${act}" data-driver="${esc(x.did)}"${extra || ''} style="--c:${esc(x.color || '#f7c948')}" aria-pressed="${on}" aria-label="${esc(x.name)}, ${esc(x.vname)}, ${USE_WORD[use]}. Show where they are"><span class="mt-ab">${esc(initials(x.name).slice(0, 1))}</span><span class="mt-nm"><b>${esc(x.name.split(' ')[0] || x.name)}</b><small>${esc(x.vname)}</small></span><i class="mt-st ${use}"></i></button>`;
+  const nm = x.gps ? x.name : (x.name.split(' ')[0] || x.name);
+  return `<button type="button" class="mt-drv${on ? ' on' : ''}${x.gps ? ' gps' : ''}" data-act="${act}" data-driver="${esc(x.did)}"${extra || ''} style="--c:${esc(x.color || '#f7c948')}" aria-pressed="${on}" aria-label="${esc(x.name)}, ${esc(x.vname)}, ${USE_WORD[use]}. Show where ${x.gps ? 'it is' : 'they are'}"><span class="mt-ab">${esc(initials(x.name).slice(0, 1))}</span><span class="mt-nm"><b>${esc(nm)}</b><small>${esc(x.vname)}</small></span><i class="mt-st ${use}"></i></button>`;
 }
-function mtDrivers() {
+/* Every van with a GPS spot gets a button, even when no driver is signed in on it (Justin 2026-11-30).
+   Drivers first (their name, their van), then each van nobody has, named by its GPS (Route Watcher) name. */
+function gpsVanBtns(have, list) {
+  const taken = new Set(have.map((x) => x.van));
+  return list.filter((v) => !taken.has(v.id)).map((v) => {
+    const g = sp.vans[v.id] || {};
+    const name = String(g.name || v.label || 'Van').trim() || 'Van';
+    return { did: `van:${v.id}`, gps: true, name, van: v.id, vname: 'No driver', color: v.color || g.color || '', pos: v.pos, km: v.km, at: g.lastLocation && +g.lastLocation.updatedAt };
+  }).sort((a, b) => (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+function mtDriverVans() {
   const list = spList();
   return byName(S.contacts.drivers || {}).map(([did, d]) => {
     const v = vanOf(d, list);
@@ -5406,6 +5423,7 @@ function mtDrivers() {
     return { did, name: String(d.name || ''), van: v.id, vname: v.name || g.name || 'Van', color: v.color || g.color || '', pos: v.pos, at: g.lastLocation && +g.lastLocation.updatedAt };
   }).filter(Boolean);
 }
+function mtDrivers() { const d = mtDriverVans(); return d.concat(gpsVanBtns(d, spList())); }
 function mtDriversRender() {
   const box = $('#mt-drivers');
   if (!box) return;
@@ -5416,7 +5434,7 @@ function mtDriversRender() {
   box._key = key;
   box.innerHTML = list.length
     ? list.map((x) => drvBtn(x, mt.sel === x.did, 'mt-drv')).join('')
-    : `<span class="mt-none">${Object.keys(sp.vans || {}).length ? 'No driver has picked a van in Timeclock right now.' : 'No driver vans on the map right now.'}</span>`;
+    : '<span class="mt-none">No vans on the map right now.</span>';
 }
 // Glide: pan first, then zoom one step at a time so it moves smoothly instead of jumping
 function mtGlide(pos, zoom) {
@@ -5489,6 +5507,7 @@ function mtRender() {
   }
   msg.hidden = true;
   if (!mt.map) mt.map = new google.maps.Map($('#mt-map'), { center: { lat: 49.8485, lng: -99.9501 }, zoom: 11, disableDefaultUI: true, zoomControl: true, zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_TOP }, gestureHandling: 'greedy', clickableIcons: false, styles: MAP_STYLE });
+  vanSpreadWatch(mt.map, mtRender);
   const c = vanMapDraw(mt, mtOpenJob, (id) => { const x = mtDrivers().find((f) => f.van === id); if (x) mtShowDriver(x.did); });
   const off = n - c.pins;
   mtLiveUi();
@@ -6767,6 +6786,7 @@ function spDrivers(list) {
   // For the full map: the drivers whose van is on the map, closest first
   sp.fv = info.filter((x) => x.v && !x.v.nogps).map((x) => ({ did: x.b.dataset.holdDriver, name: String(x.d.name || ''), van: x.v.id, vname: x.v.name || (sp.vans[x.v.id] && sp.vans[x.v.id].name) || 'Van', color: x.v.color || '', km: x.v.km }))
     .sort((a, b) => (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km) || a.name.localeCompare(b.name));
+  sp.fv = sp.fv.concat(gpsVanBtns(sp.fv, list));
   if ($('.sp-card').classList.contains('mapfull')) spFullVans();
   if (order !== sp.order && !hold.el) { const box = rows[0].parentNode; sorted.forEach((x) => box.appendChild(x.b)); sp.order = order; }
 }
@@ -6873,6 +6893,30 @@ function rwVanSvg(c) {
     + `<path d="M-6 -2.5 H6 M-6 2.5 H6 M-6 7.5 H6" stroke="#000" stroke-opacity=".22" stroke-width="1"/><rect x="-12.2" y="-10.5" width="2.8" height="4" rx="1" fill="${c}" stroke="#fff" stroke-width="1"/><rect x="9.4" y="-10.5" width="2.8" height="4" rx="1" fill="${c}" stroke="#fff" stroke-width="1"/>`
     + `<rect x="-7.6" y="-16.6" width="3.6" height="1.6" rx=".8" fill="#fff6c2"/><rect x="4" y="-16.6" width="3.6" height="1.6" rx=".8" fill="#fff6c2"/><rect x="-7.6" y="15.2" width="3" height="1.4" rx=".7" fill="#ff4d4d"/><rect x="4.6" y="15.2" width="3" height="1.4" rx=".7" fill="#ff4d4d"/>`;
 }
+/* Vans parked together (the yard) sit on the same spot, so only the top one could be seen. Vans closer
+   than about 30 screen pixels are stacked in a short column, each moved a few pixels, so every name shows.
+   Their real spot is the middle of the column. Worked out again when the map zooms. */
+function vanSpread(map, list) {
+  const out = {};
+  if (!map || !list.length) return out;
+  const z = map.getZoom() || 11;
+  const lat = list[0].pos.lat;
+  const mpp = 156543.03 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z); // metres per screen pixel
+  const near = Math.max(4, 30 * mpp) / 1000; // km
+  const groups = [];
+  list.slice().sort((a, b) => String(a.label).localeCompare(String(b.label)) || a.id.localeCompare(b.id)).forEach((v) => {
+    const g = groups.find((x) => kmBetween(x[0].pos, v.pos) < near);
+    if (g) g.push(v); else groups.push([v]);
+  });
+  groups.forEach((g) => g.forEach((v, i) => { out[v.id] = g.length > 1 ? Math.round((i - (g.length - 1) / 2) * 24) : 0; }));
+  return out;
+}
+function vanSpreadWatch(map, redraw) {
+  if (!map || map._spreadOn) return;
+  map._spreadOn = true;
+  let last = map.getZoom();
+  map.addListener('idle', () => { const z = map.getZoom(); if (z !== last) { last = z; redraw(); } });
+}
 function vanIcon(v) {
   const c = esc(String(v.color || '#f7c948').replace(/[^#a-zA-Z0-9(),.% ]/g, ''));
   const use = v.use || 'idle', speed = use === 'online' && v.speed != null ? `${v.speed} km/h` : '';
@@ -6889,7 +6933,7 @@ function vanIcon(v) {
     + `<rect x="1" y="1" width="${w - 2}" height="16" rx="8" fill="${green ? '#16a34a' : '#fff'}" stroke="${green ? '#fff' : c}" stroke-width="1.5"/>`
     + `<text x="${cx}" y="12.6" text-anchor="middle" font-family="Archivo,Arial,sans-serif" font-size="10.5" font-weight="800" fill="${green ? '#fff' : v.nick ? '#111' : '#666'}">${esc(v.label)}</text>`
     + `<g transform="translate(${cx} ${cy}) rotate(${v.heading == null ? 0 : v.heading}) scale(.65)">${rwVanSvg(c)}</g>${park}${tag}</svg>`;
-  return { url: svgUrl(svg), scaledSize: new google.maps.Size(w, h), anchor: new google.maps.Point(cx, cy) };
+  return { url: svgUrl(svg), scaledSize: new google.maps.Size(w, h), anchor: new google.maps.Point(cx, cy - (v.dy || 0)) };
 }
 /* A waiting pickup on the map: a real map pin (yellow, red when it's late) with a label above it,
    the job number big and the pickup name under it, so the words never touch the edges. The pin's
@@ -6929,10 +6973,12 @@ function glide(m, to) {
 function spMarkers(list) {
   if (!sp.map) return;
   const live = new Set();
+  vanSpreadWatch(sp.map, () => spMarkers(spList()));
+  const dy = vanSpread(sp.map, list);
   list.forEach((v) => {
     live.add(v.id);
-    v.use = vanUse(v.id); v.speed = vanSpeed(v.id);
-    const key = `${v.label}|${v.rank || 0}|${v.nick ? 1 : 0}|${v.color}|${v.heading}|${v.use}|${v.speed}`;
+    v.use = vanUse(v.id); v.speed = vanSpeed(v.id); v.dy = dy[v.id] || 0;
+    const key = `${v.label}|${v.rank || 0}|${v.nick ? 1 : 0}|${v.color}|${v.heading}|${v.use}|${v.speed}|${v.dy}`;
     let m = sp.markers[v.id];
     if (!m) {
       m = new google.maps.Marker({ map: sp.map, position: v.pos, optimized: false });
@@ -6993,7 +7039,7 @@ function spFullVans() {
   box._key = key;
   box.innerHTML = list.length
     ? list.map((x) => drvBtn(x, sp.fsel === x.did, 'sp-fvan', ` data-van="${esc(x.van)}"`)).join('')
-    : '<span class="sp-fnone mt-none">No driver vans on the map right now.</span>';
+    : '<span class="sp-fnone mt-none">No vans on the map right now.</span>';
 }
 // Tap a driver on the full map: zoom to their van and show its street address with the city.
 // Each spot is looked up once (a Google lookup costs a little); the same spot again comes from memory.
