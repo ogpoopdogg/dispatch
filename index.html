@@ -1914,21 +1914,34 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 .dr-grid button.in{background:#ede4ff;color:#5b21b6;border-radius:4px}
 .dr-grid button.from,.dr-grid button.to{background:#7c3aed;color:#fff}
 .dr .sheet-actions{position:sticky;bottom:-14px;z-index:2;margin:10px -12px -14px;padding:10px 12px 12px;background:var(--surface);border-top:1px solid var(--line)}
-.td-cols{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;-webkit-overflow-scrolling:touch}
-.td-col{flex:0 0 calc((100% - 16px) / 3);min-width:112px;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;background:var(--surface);border:1px solid var(--line-strong);border-radius:14px;padding:8px;min-height:220px}
-.td-head{display:flex;align-items:baseline;gap:6px;padding-bottom:5px;border-bottom:3px solid var(--yellow)}
-.td-head b{flex:1;min-width:0;font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.td-head span{font-size:15px;font-weight:900;color:var(--ink-2)}
-.td-job{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);padding:6px 7px;font:inherit;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
-.td-job:active{transform:scale(.98)}
-.td-t{display:flex;justify-content:space-between;gap:4px;font-size:12px;font-weight:700;color:var(--ink-3)}
-.td-t{white-space:nowrap}.td-no{font-size:11.5px;font-weight:800;color:var(--ink-3)}
-.td-r{font-size:13px;font-weight:700;line-height:1.3}
-/* Who it went to, at the bottom of each job, so it still shows once the column's name has scrolled away */
-.td-drv{display:flex;align-items:center;gap:4px;margin-top:3px;padding-top:4px;border-top:1px dashed var(--line);font-size:12px;font-weight:800;color:#6d28d9;min-width:0}
-.td-drv .i{width:12px;height:12px;flex:none}
-.td-drv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.td-none{font-size:13px;color:var(--ink-3)}
+/* Today = one list by time (Justin picked lines idea 2 + filter idea 4, 2026-11-30) */
+.td-bar{display:flex;align-items:stretch;min-height:44px;margin:0 0 8px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--field)}
+.td-bar:focus-within{border-color:var(--focus);box-shadow:0 0 0 3px var(--yellow-ring)}
+.td-drvsel{position:relative;flex:none;width:136px;display:flex;align-items:center;border-right:1px solid var(--line-strong)}
+.td-drvname{flex:1;min-width:0;padding:0 26px 0 26px;font-size:15px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.td-drvsel select{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;border:0;border-radius:var(--r-sm) 0 0 var(--r-sm);background:transparent;font:inherit;font-size:15px;font-weight:750;color:var(--ink);-webkit-appearance:none;appearance:none;outline:none;text-overflow:ellipsis}
+.td-drvsel .td-dot{position:absolute;left:10px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--ink-3);pointer-events:none}
+.td-drvsel .td-dot.all{background:conic-gradient(#7c3aed 0 33%,#0d9488 0 66%,#ea580c 0)}
+.td-drvsel .td-caret{position:absolute;right:9px;top:50%;width:12px;height:12px;margin-top:-6px;color:var(--ink-2);pointer-events:none}
+.td-bar .searchbox{flex:1;min-width:0}
+.td-bar .searchbox input{border:0;min-height:42px;height:100%;background:transparent;box-shadow:none!important}
+.td-sum{display:flex;align-items:center;gap:8px;margin:0 2px 6px;font-size:13px;font-weight:700;color:var(--ink-2);min-width:0}
+.td-sum span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-sum b{color:var(--ink)}
+.td-x{flex:none;margin-left:auto;min-height:28px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);border-radius:99px;padding:2px 11px;font:inherit;font-size:12.5px;font-weight:750;cursor:pointer}
+.td-list{background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;overflow:hidden}
+.td-row{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:6px 10px;border:0;border-top:1px solid var(--line);background:var(--surface);font:inherit;color:var(--ink);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.td-row:first-child{border-top:0}
+.td-row:nth-child(even){background:var(--surface-2)}
+.td-row:active{filter:brightness(.95)}
+.td-t{flex:none;width:46px;display:flex;flex-direction:column;color:var(--ink-2);font-weight:700;font-size:13.5px;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
+.td-t .td-d{font-size:11px}
+.many .td-t{width:64px}
+.td-r{flex:1;min-width:0;font-weight:750;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.td-r em{font-style:normal;color:var(--ink-3);padding:0 3px}
+.td-no{flex:none;color:var(--ink-3);font-weight:750;font-size:13px}
+.td-chip{flex:none;max-width:84px;padding:2px 8px;border-radius:99px;font-size:12.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.td-none{padding:18px 12px;text-align:center;font-size:14px;color:var(--ink-3)}
 /* The bottom bar stays in sight over Messages and other sheets (not while typing a message) */
 body.head-up .tabbar{z-index:65}
 body.head-up:not(.kb-chat) #sheet{padding-bottom:calc(var(--nav-h) + var(--safe-b))}
@@ -2150,6 +2163,7 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
     <section id="panel-today" hidden>
       <div class="page-head"><h1>Today</h1><p id="td-sub"></p></div>
       <div class="seg td-seg" id="td-seg" role="radiogroup" aria-label="Day"><label><input type="radio" name="td-day" value="today" checked><span>Today</span></label><label class="td-yday"><input type="radio" name="td-day" value="yesterday"><span>Yesterday<small class="td-hold">hold for more days</small></span></label><label class="td-range-l" hidden><input type="radio" name="td-day" value="range"><span id="td-range-t"></span></label></div>
+      <div class="td-bar" id="td-bar"><label class="td-drvsel"><span class="td-dot all" id="td-dot"></span><span class="td-drvname" id="td-drvname">All drivers</span><select id="td-drv" aria-label="Filter by driver"><option value="">All drivers</option></select><svg class="td-caret" viewBox="0 0 12 8"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></label><div class="searchbox sb"><svg class="i"><use href="#i-search"/></svg><input id="td-q" type="search" placeholder="Search pickups, deliveries, #" aria-label="Search today's jobs" autocomplete="off" enterkeyhint="search"><button class="sb-go" type="button" data-act="sb-go" aria-label="Search: hide the keyboard and highlight the matches"><svg class="i"><use href="#i-search"/></svg></button></div></div>
       <div id="td-board"></div>
     </section>
 
@@ -5592,6 +5606,15 @@ function mtRender() {
    Today page (bottom bar): one column per driver with the jobs they were sent, oldest at the top
    ========================================================= */
 let tdDay = 'today';
+const TD = { drv: '', q: '' }; // Today filter: driver name ('' = all) and search
+// Each driver keeps one colour (from their name), so the tags are easy to follow down the list
+const TD_COLS = ['#7c3aed', '#0d9488', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#b45309', '#0891b2', '#9333ea', '#dc2626'];
+function tdColor(name) {
+  if (!name || name === 'Group Chat') return '#6b7280';
+  let h = 0;
+  for (const c of String(name).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return TD_COLS[h % TD_COLS.length];
+}
 let tdRange = null; // { from: 'YYYY-MM-DD', to: 'YYYY-MM-DD', rows: [[id, r]] | null while loading }
 const tdRangeLabel = (R) => (R.from === R.to ? fmtDay(R.from) : `${fmtDay(R.from)} \u2013 ${fmtDay(R.to)}`);
 function renderToday() {
@@ -5604,15 +5627,39 @@ function renderToday() {
     $('#td-board').innerHTML = `<div class="empty"><span class="empty-ic">${icon('list')}</span><h3>Loading\u2026</h3><p>Getting those days from the database.</p></div>`;
     return;
   }
-  const by = {};
-  rows.forEach(([id, r]) => { const k = r.dispatched_to || 'Group Chat'; (by[k] = by[k] || []).push([id, r]); });
-  const cols = Object.entries(by).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const day = tdDay === 'range' && tdRange ? tdRangeLabel(tdRange) : tdDay === 'today' ? 'today' : 'yesterday';
   $('#td-sub').textContent = `${rows.length} sent ${tdDay === 'range' ? `on ${day}` : day}`;
-  $('#td-board').innerHTML = cols.length ? `<div class="td-cols">${cols.map(([k, list]) => `<div class="td-col"><div class="td-head"><b>${esc(k)}</b><span>${list.length}</span></div>${list.length ? list.map(([id, r]) => `<button class="td-job" type="button" data-act="details" data-id="${esc(id)}">${many ? `<span class="td-d">${esc(fmtDayShort(r.dispatched_at))}</span>` : ''}<span class="td-t">${esc(fmtTime(r.dispatched_at))}</span><span class="td-r">${esc(oneLine(r.pickup && r.pickup.name))} \u2192 ${esc(oneLine(r.delivery && (r.delivery.name || r.delivery.address)) || '–')}</span><small class="td-no">#${esc(r.ref_no)}</small><small class="td-drv">${icon('send', 'sm')}<span>${esc(r.dispatched_to || 'Group Chat')}</span></small></button>`).join('') : '<i class="td-none">Nothing yet</i>'}</div>`).join('')}</div>`
-    : `<div class="empty"><span class="empty-ic">${icon('list')}</span><h3>Nothing sent ${day}</h3><p>Jobs show here once they\u2019re sent to a driver.</p></div>`;
+  rows = rows.slice().sort((x, y) => (x[1].dispatched_at || 0) - (y[1].dispatched_at || 0));
+  const who = (r) => r.dispatched_to || 'Group Chat';
+  // Driver dropdown: every driver on these days, with how many each got
+  const counts = {};
+  rows.forEach(([, r]) => { counts[who(r)] = (counts[who(r)] || 0) + 1; });
+  const names = Object.keys(counts).sort((x, y) => counts[y] - counts[x] || x.localeCompare(y));
+  if (TD.drv && !counts[TD.drv]) names.push(TD.drv);
+  const sel = $('#td-drv');
+  const opts = `<option value="">All drivers (${rows.length})</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)} (${counts[n] || 0})</option>`).join('')}`;
+  if (sel.dataset.h !== opts) { sel.innerHTML = opts; sel.dataset.h = opts; }
+  sel.value = TD.drv;
+  const dot = $('#td-dot');
+  dot.classList.toggle('all', !TD.drv);
+  dot.style.background = TD.drv ? tdColor(TD.drv) : '';
+  $('#td-drvname').textContent = TD.drv || 'All drivers';
+  // Search: pickup, delivery or request #
+  const q = TD.q.trim().replace(/^#/, '').toLowerCase();
+  const hay = (r) => `${oneLine(r.pickup && r.pickup.name)} ${oneLine(r.delivery && (r.delivery.name || r.delivery.address))} ${r.ref_no}`.toLowerCase();
+  const list = rows.filter(([, r]) => (!TD.drv || who(r) === TD.drv) && (!q || hay(r).includes(q)));
+  const filtered = !!(TD.drv || q);
+  const sum = filtered ? `<div class="td-sum"><span><b>${list.length}</b> of ${rows.length} jobs${TD.drv ? ` \u00b7 ${esc(TD.drv)}` : ''}${q ? ` \u00b7 \u201c${esc(TD.q.trim())}\u201d` : ''}</span><button class="td-x" type="button" data-act="td-clear">Clear</button></div>` : '';
+  const t = (ts) => fmtTime(ts).replace(/\s*p\.?m\.?$/i, 'p').replace(/\s*a\.?m\.?$/i, 'a');
+  const line = ([id, r]) => `<button class="td-row" type="button" data-act="details" data-id="${esc(id)}"><span class="td-t">${many ? `<span class="td-d">${esc(fmtDayShort(r.dispatched_at))}</span>` : ''}${esc(t(r.dispatched_at))}</span><span class="td-r">${esc(oneLine(r.pickup && r.pickup.name))}<em>\u2192</em>${esc(oneLine(r.delivery && (r.delivery.name || r.delivery.address)) || '\u2013')}</span><span class="td-no">#${esc(r.ref_no)}</span><span class="td-chip" style="background:${tdColor(who(r))}">${esc(who(r))}</span></button>`;
+  $('#td-board').innerHTML = !rows.length
+    ? `<div class="empty"><span class="empty-ic">${icon('list')}</span><h3>Nothing sent ${esc(day === 'today' || day === 'yesterday' ? day : `on ${day}`)}</h3><p>Jobs sent to drivers show up here.</p></div>`
+    : `${sum}<div class="td-list${many ? ' many' : ''}" id="td-list">${list.length ? list.map(line).join('') : '<div class="td-none">No jobs match</div>'}</div>`;
+  if (q) markHits($('#td-list'), q);
 }
 document.addEventListener('change', (e) => { if (e.target.name === 'td-day') { tdDay = e.target.value; renderToday(); } });
+$('#td-drv').addEventListener('change', (e) => { TD.drv = e.target.value; renderToday(); });
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-act="td-clear"]')) { TD.drv = ''; TD.q = ''; $('#td-q').value = ''; renderToday(); } });
 // Hold Yesterday (about half a second): pick other days
 let tdHoldT = 0, tdHeldAt = 0;
 document.addEventListener('pointerdown', (e) => {
@@ -8193,7 +8240,7 @@ document.addEventListener('pointerdown', (e) => {
 const debounce = (fn, ms) => { let t = 0; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 /* The search button (or the keyboard's search key): keyboard away, and every match in the list is highlighted.
    Highlights stay while that search stays the same, and come back after the list is drawn again. */
-const SB = { 'queue-q': ['#queue-list', () => S.queueQ], 'scheduled-q': ['#scheduled-list', () => S.schedQ], 'done-q': ['#done-list', () => S.doneQ] };
+const SB = { 'queue-q': ['#queue-list', () => S.queueQ], 'scheduled-q': ['#scheduled-list', () => S.schedQ], 'done-q': ['#done-list', () => S.doneQ], 'td-q': ['#td-list', () => TD.q] };
 const sbOn = {}; // input id -> the search that was highlighted
 function markHits(root, q) {
   if (!root) return 0;
@@ -8236,6 +8283,7 @@ function sbGo(input) {
   if (id === 'queue-q') { S.queueQ = input.value; renderQueue(); }
   if (id === 'scheduled-q') { S.schedQ = input.value; renderScheduled(); }
   if (id === 'done-q') { S.doneQ = input.value; renderDone(); }
+  if (id === 'td-q') { TD.q = input.value; renderToday(); return; } // Today highlights its own matches
   sbOn[id] = SB[id][1]();
   markHits($(SB[id][0]), sbOn[id]);
 }
@@ -8255,6 +8303,7 @@ document.addEventListener('pointerdown', (e) => {
 $('#done-q').addEventListener('input', debounce((e) => { S.doneQ = e.target.value; renderDone(); }, 120));
 $('#queue-q').addEventListener('input', debounce((e) => { S.queueQ = e.target.value; renderQueue(); }, 120));
 $('#scheduled-q').addEventListener('input', debounce((e) => { S.schedQ = e.target.value; renderScheduled(); }, 120));
+$('#td-q').addEventListener('input', debounce((e) => { TD.q = e.target.value; renderToday(); }, 120));
 
 // Day headers stick just under the top bar and banners, whatever their height
 const appHead = $('.app-head');
