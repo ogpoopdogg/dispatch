@@ -87,6 +87,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.strictEqual(await page.locator('#queue-list .qrow.unseen').count(), 2, 'not opened yet: glowing');
     assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('#queue-list .qrow.unseen')).backgroundImage), /rgba\(22, 163, 74/, 'and the whole row has a light green tint');
     assert.strictEqual((await page.textContent('.kp-wait .kp-new')).trim(), '2', 'how many are new, in a round bubble on the corner of Waiting');
+    assert.strictEqual((await page.textContent('.kp-sched .kp-new')).trim(), '1', 'a booked job nobody opened sounds the alarm too, so Scheduled gets the bubble');
     assert.strictEqual(await page.locator('#alert-banner, [data-act=ack-all]').count(), 0, 'no Got it bar at the bottom: the green rows are enough');
     // Someone else opens a job (their phone saves seen_at): it stops being green here too
     await page.evaluate(() => window.__fakeDb.put('requests/r2/seen_at', Date.now() + 1000));
@@ -1325,12 +1326,25 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.strictEqual(await pg.evaluate(async () => { __fakeDb.put('requests/r2/status', 'dispatched'); __fakeDb.put('requests/r2/dispatched_to', 'Sara'); __fakeDb.put('requests/r2/dispatched_by', 'staff2'); __fakeDb.put('requests/r2/dispatched_by_email', 'gil@ec.com'); return markRequestDispatched('r2', S.pending.r2, 'Mike'); }), false);
       await toastHas(/1202 was already sent to Sara by Gil/);
       assert.strictEqual(await pg.evaluate(() => __fakeDb.get('requests/r2/dispatched_to')), 'Sara');
+      // The customer changed r3 on their phone a moment before Send: not marked sent, no text, check the new details
+      assert.strictEqual(await pg.evaluate(async () => { __fakeDb.put('requests/r3/updated_at', Date.now()); return markRequestDispatched('r3', S.pending.r3, 'Mike'); }), false);
+      await toastHas(/1203 was just changed by the customer\. Nothing was sent\. Check the new details/);
+      assert.strictEqual(await pg.evaluate(() => __fakeDb.get('requests/r3/status')), 'new');
+      await pg.waitForFunction(() => S.pending.r3 && S.pending.r3.updated_at);
+      // Just opened and not connected yet (the queue may be last time's copy): it waits for the database, no blind write
+      assert.strictEqual(await pg.evaluate(async () => { everOnline = false; online = false; const ok = await markRequestDispatched('r3', S.pending.r3, 'Mike'); everOnline = true; online = true; return ok; }), true);
+      assert.strictEqual(await pg.evaluate(() => __fakeDb.get('requests/r3/dispatched_to')), 'Mike');
+      assert.strictEqual(await pg.evaluate(() => outbox.length), 0, 'saved straight away, nothing kept on the phone');
+      await pg.evaluate(() => { ['status', 'dispatched_at', 'dispatched_to', 'dispatched_by', 'dispatched_by_email'].forEach((k) => __fakeDb.put(`requests/r3/${k}`, k === 'status' ? 'new' : null)); });
+      await pg.waitForFunction(() => !!S.pending.r3);
       // No internet: r3 is kept on this phone, even if the app closes before it's saved
       assert.strictEqual(await pg.evaluate(async () => { __fakeDb.put('.info/connected', false); online = false; return markRequestDispatched('r3', S.pending.r3, 'Mike'); }), true);
       assert.deepStrictEqual(await pg.evaluate(() => JSON.parse(localStorage.getItem('ecd_outbox')).map((e) => e.k + ':' + e.id)), ['mark:r3']);
+      // ...it leaves the queue on this phone, and nothing is written to the job until it can be checked
+      assert.strictEqual(await pg.evaluate(() => !!S.pending.r3), false, 'hidden while it waits, so it is not sent twice');
+      assert.strictEqual(await pg.evaluate(() => __fakeDb.get('requests/r3/status')), 'new', 'no blind write that could overwrite a cancel');
       assert.match(await pg.textContent('#live-text'), /No internet · 1 to save/);
       await shot(pg, 'offline-to-save');
-      await pg.evaluate(() => { ['status', 'dispatched_at', 'dispatched_to', 'dispatched_by', 'dispatched_by_email'].forEach((k) => __fakeDb.put(`requests/r3/${k}`, k === 'status' ? 'new' : null)); });
       // A New dispatch with no internet: texted, kept, then saved once with one number
       const job = await pg.evaluate(() => ndSent({ source: 'dispatcher', pickup: { name: 'Acme Supply', address: '12 Main St' }, delivery: { name: 'Smith Co', address: '40 Park Ave' }, items_text: '1 box', payment: 'prepaid', when: 'asap' }, 'Mike', null).then((j) => ({ id: j.id, queued: !!j.queued })));
       assert.ok(job.queued, 'kept on the phone with no internet');
@@ -1344,6 +1358,20 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.evaluate(async (id) => { outboxAdd({ k: 'new', key: id, r: {}, status: 'dispatched', to: 'Mike', uid: 'staff1' }); await flushOutbox(); }, job.id);
       assert.strictEqual(await pg.evaluate(() => __fakeDb.get('counters/request_no')), 1204);
       assert.match(await pg.textContent('#live-text'), /^Live$/);
+      // Save to queue with no internet: kept on the phone (never stuck on Saving…), saved once when it's back
+      await pg.evaluate(() => { openNewDispatch(); const leg = () => ({ name: 'Acme Supply', address: '12 Main St', city: 'Brandon', lat: null, lng: null, ok: true, from: 'saved' }); ND.pickup = leg(); ND.delivery = leg(); ndUpdate(true); online = false; });
+      await pg.evaluate(() => ndSave(document.createElement('button')));
+      await toastHas(/No internet\. The job is saved on this phone and goes into the queue/);
+      assert.deepStrictEqual(await pg.evaluate(() => outbox.map((e) => `${e.k}:${e.status}`)), ['new:new']);
+      assert.strictEqual(await pg.evaluate(() => sheetOpen), false, 'the form closed');
+      await pg.evaluate(async () => { online = true; await flushOutbox(); });
+      assert.strictEqual(await pg.evaluate(() => outbox.length), 0);
+      assert.strictEqual(await pg.evaluate(() => Object.values(__fakeDb.get('requests')).filter((r) => r.source === 'dispatcher' && r.status === 'new').length), 1, 'in the queue once');
+      // Another dispatcher sent a job while this phone had no internet and texted it too: the flush says so
+      await pg.evaluate(() => { ['status', 'dispatched_at', 'dispatched_to', 'dispatched_by', 'dispatched_by_email'].forEach((k) => __fakeDb.put(`requests/r3/${k}`, k === 'status' ? 'new' : null)); });
+      await pg.waitForFunction(() => !!S.pending.r3);
+      await pg.evaluate(async () => { online = false; await markRequestDispatched('r3', S.pending.r3, 'Mike'); __fakeDb.put('requests/r3/status', 'dispatched'); __fakeDb.put('requests/r3/dispatched_to', 'Sara'); __fakeDb.put('requests/r3/dispatched_by', 'staff2'); online = true; await flushOutbox(); });
+      await toastHas(/1203 was already sent to Sara.*The text had already gone to Mike/);
       // Quick replies: removing every one leaves none
       await pg.evaluate(async () => { for (let i = 0; i < 10 && quickList().length; i++) { await delQuick(quickList()[0].id); await new Promise((ok) => setTimeout(ok, 50)); } });
       await pg.waitForFunction(() => quickList().length === 0);

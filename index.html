@@ -1790,8 +1790,8 @@ body.head-up .toasts{top:calc(var(--head-h) + 8px)}
 /* Holding Waiting / Scheduled: a bar fills across the button, then Send all opens */
 /* How many are new (nobody opened them yet): a round green bubble on the top right corner of Waiting,
    like a phone app badge (Justin picked idea 2) */
-#queue-kpis .kp.kp-wait{overflow:visible}
-#queue-kpis .kp.kp-wait::after{left:3px;bottom:1px;max-width:calc(100% - 6px)} /* the hold bar stays inside the rounded corners */
+#queue-kpis .kp.kp-wait,#queue-kpis .kp.kp-sched{overflow:visible}
+#queue-kpis .kp.kp-wait::after,#queue-kpis .kp.kp-sched::after{left:3px;bottom:1px;max-width:calc(100% - 6px)} /* the hold bar stays inside the rounded corners */
 .kp-new{position:absolute;top:-8px;right:-6px;z-index:2;display:grid;place-items:center;min-width:26px;height:26px;padding:0 7px;border-radius:99px;background:#16a34a;color:#fff;font-style:normal;font-size:14px;font-weight:850;line-height:1;white-space:nowrap;box-shadow:0 0 0 1.5px #fff;animation:kpNew 1.4s ease-in-out infinite;pointer-events:none}
 @keyframes kpNew{0%,100%{box-shadow:0 0 0 1.5px #fff,0 0 0 0 rgba(34,197,94,.7)}50%{box-shadow:0 0 0 1.5px #fff,0 0 0 6px rgba(34,197,94,0)}}
 @media (prefers-reduced-motion:reduce){.kp-new{animation:none}}
@@ -2245,6 +2245,7 @@ let auth = null;
 let db = null;
 let TS = null;
 let online = false, serverOffset = 0; // Firebase reachable now; server clock minus this phone's
+let everOnline = false; // reached Firebase at least once since the app opened (before that, "not online" only means "not yet")
 function startFirebase() {
   if (typeof firebase === 'undefined') { toast('Couldn\u2019t connect. Check the internet connection, then close and reopen the app.', 'error', 15000); return; }
   firebase.initializeApp({
@@ -2300,6 +2301,13 @@ const S = {
   queueSearch: false, // search and filters open on the Queue
   settings: loadSettings()
 };
+/* The waiting jobs as the database has them. S.pending is the same minus any job this phone has already sent
+   but couldn't save yet (no internet): those wait in the outbox and stay out of the queue, so nobody sends them twice. */
+let pendingRaw = {};
+function setPending() {
+  const hide = new Set(outbox.filter((e) => e.k === 'mark').map((e) => e.id));
+  S.pending = hide.size ? Object.fromEntries(Object.entries(pendingRaw).filter(([id]) => !hide.has(id))) : pendingRaw;
+}
 function loadSettings() {
   const def = { sound: true, repeat: true, vibrate: true, wake: true, notify: false, mapType: 'roadmap', vanZoom: 65, mapTraffic: false };
   let st = def;
@@ -2903,7 +2911,9 @@ async function sendTestPush() {
 
 /* ---------------- Alarm loop ---------------- */
 // The app's own mic is listening (voice and MicNative are set further down, so read them carefully)
-function micListeningNow() { try { return !!(voice && MicNative); } catch (e) { return false; } }
+// ...including Teach the mic recording (vlRec), which mutes the phone the same way
+function micListeningNow() { try { return !!((voice || vlRec) && MicNative); } catch (e) { return false; } }
+function micStopAll() { try { if (voice) voiceStop(); if (vlRec) vlRec.stop(); } catch (e) { /* not set up yet */ } }
 let alarmTimer = null;
 let titleTimer = null;
 let lastAlarmKeys = new Set();
@@ -2927,7 +2937,7 @@ function refreshAlarm() {
   lastAlarmKeys = keys;
   if (fresh && workingNow()) {
     // A listening mic keeps the phone's sound muted (MicPlugin): stop it, then sound the alarm once the sound is back
-    if (micListeningNow()) { voiceStop(); toast('Mic stopped: a new request came in.', 'info', 5000); setTimeout(() => playChime('new'), 900); } else playChime('new');
+    if (micListeningNow()) { micStopAll(); toast('Mic stopped: a new request came in.', 'info', 5000); setTimeout(() => playChime('new'), 900); } else playChime('new');
     buzz([400, 150, 400, 150, 400]);
     systemNotify(list.length === 1 ? `New request #${first.ref_no}` : `${list.length} new requests`,
       list.length === 1 ? `${first.company_name || ''}: ${forText(first)}` : 'Open E&C Dispatch to see them.');
@@ -3162,7 +3172,7 @@ async function handleUser(user) {
   const known = !!(user && cache && cache.uid === user.uid);
   S.user = user;
   if (known) Object.assign(S, { done: {}, cancelled: {}, removed: {} });
-  else Object.assign(S, { pending: {}, done: {}, cancelled: {}, removed: {}, loaded: false, fromCache: false });
+  else { pendingRaw = {}; Object.assign(S, { pending: {}, done: {}, cancelled: {}, removed: {}, loaded: false, fromCache: false }); }
   refreshAlarm();
   if (!user) { clearCache(); show('auth'); applyWakeLock(); updateSoundUi(); return; }
   if (known) openApp(user);
@@ -3174,6 +3184,7 @@ async function handleUser(user) {
     reportRefusedSignIn(user, staffErr ? 'Staff check failed: ' + staffErr.slice(0, 100) : 'Not on the staff list');
     detachAll();
     clearCache();
+    pendingRaw = {};
     Object.assign(S, { pending: {}, loaded: false, fromCache: false });
     refreshAlarm();
     $('#denied-email').textContent = user.email || '';
@@ -3197,7 +3208,8 @@ function openApp(user) {
 (function showSavedQueue() {
   const cache = readCache();
   if (!cache || !cache.uid) return;
-  Object.assign(S, { pending: cache.pending || {}, loaded: true, fromCache: true });
+  pendingRaw = cache.pending || {};
+  Object.assign(S, { pending: pendingRaw, loaded: true, fromCache: true });
   show('app');
   $('#hdr-sub').textContent = staffName(cache.email);
 }());
@@ -3317,8 +3329,9 @@ function startListening() {
 
   listen(db.ref('requests').orderByChild('status').equalTo('new'), (snap) => {
     const next = snap.val() || {};
-    noteChanges(S.pending, next);
-    S.pending = next;
+    noteChanges(pendingRaw, next);
+    pendingRaw = next;
+    setPending();
     S.loaded = true;
     S.fromCache = false;
     ackQuiet();
@@ -3359,7 +3372,7 @@ function startListening() {
   const onConn = (s) => {
     clearTimeout(offTimer);
     online = s.val() === true;
-    if (online) { liveText(); flushOutbox(); }
+    if (online) { everOnline = true; liveText(); flushOutbox(); }
     else offTimer = setTimeout(liveText, 2000);
   };
   conn.on('value', onConn);
@@ -3396,6 +3409,7 @@ function startListening() {
   watchMsgRead(S.user.uid);
   firstMsgs = true;
   listen(db.ref('messages').orderByChild('at').startAt(Date.now() - MSG_DAYS * 86400000), onMessages, (err) => { S.msgsError = deniedMsg(err); refreshMsgs(); });
+  if (voiceCan()) listenVoiceAliases(); // taught words ready again after a restart (sign-in, midnight)
   listen(db.ref('dispatch_contacts'), (snap) => {
     const v = snap.val() || {};
     S.contacts = { drivers: v.drivers || {}, groups: v.groups || {} };
@@ -3861,8 +3875,10 @@ function renderKpis() {
   const back = S.tab === 'queue' && !!Q.id && !!S.pending[Q.id];
   // How many of them nobody has opened yet: a green pulsing tag in the top right corner (Justin)
   const fresh = list.filter(([id, r]) => !isAcked(id, r)).length;
+  // Booked for a later day and not opened yet: they sound the alarm too, so they get the same green bubble on Scheduled
+  const schedFresh = scheduledList().filter(([id, r]) => !isAcked(id, r)).length;
   setHtml(box, `<button class="kp kp-wait${n ? ' hot' : ''}${back ? ' back' : ''}" type="button" data-act="q-first" aria-label="${back ? `Back to all jobs, ${n} waiting` : `${n} waiting`}${fresh ? `, ${fresh} new` : ''}">${fresh ? `<i class="kp-new" aria-hidden="true">${fresh}</i>` : ''}<b class="kp-n${bump('waiting', n)}">${back ? `<svg class="i kp-arrow" aria-hidden="true"><use href="#i-back"/></svg>` : ''}${n}</b><span>${back ? 'all jobs' : n ? 'waiting' : 'none waiting'}</span></button>
-    <button class="kp kp-sched${sched ? ' on' : ''}" type="button" data-tab="scheduled" aria-label="${sched} scheduled"><b class="kp-n${bump('sched', sched)}">${sched}</b><span>scheduled</span></button>
+    <button class="kp kp-sched${sched ? ' on' : ''}" type="button" data-tab="scheduled" aria-label="${sched} scheduled${schedFresh ? `, ${schedFresh} new` : ''}">${schedFresh ? `<i class="kp-new" aria-hidden="true">${schedFresh}</i>` : ''}<b class="kp-n${bump('sched', sched)}">${sched}</b><span>scheduled</span></button>
     <div class="kp-side">
       <div class="kp-mini${old ? ' warn' : ''}"><b${oldest !== Infinity ? ` data-age-short="${oldest}"` : ''}>${esc(oldest === Infinity ? '–' : shortAgo(oldest))}</b><span>oldest</span></div>
       <button class="kp-mini" type="button" data-act="day-board" aria-label="Day summary"><b class="${bump('done', doneToday).trim()}">${doneToday}</b><span>sent today</span></button>
@@ -4161,6 +4177,7 @@ async function markRequestDispatched(id, r, to, after) {
   const anim = leaveCard(id);
   const c = await claimJob(id, r, to);
   if (c.s === 'gone') { renderAll(); toast(`${goneText(c.v, r.ref_no)}${after || ' Nothing was sent.'}`, 'error', 12000); return false; }
+  if (c.s === 'changed') { renderAll(); toast(`#${r.ref_no} was just changed by the customer.${after || ' Nothing was sent.'} Check the new details, then send it again.`, 'error', 12000); return false; }
   showSent(to ? `Sent to ${to}` : 'Dispatched');
   if (c.s === 'offline') toast(`No internet. #${r.ref_no} is saved on this phone and goes into Done when the internet is back.`, 'info', 7000);
   await anim;
@@ -4176,28 +4193,42 @@ function goneText(v, refNo) {
   if (v.status === 'dispatched') return `${n} was already sent to ${v.dispatched_to || 'a driver'}${v.dispatched_by_email ? ` by ${staffName(v.dispatched_by_email)}` : ''}.`;
   return `${n} is no longer waiting.`;
 }
-// One write for the status and the sent details together, so a job is never half moved
-function claimTx(id, rec) {
+// The version of a job the dispatcher is looking at: a customer change gives it a new updated_at
+const jobVer = (r) => (r && (r.updated_at || r.created_at)) || 0;
+/* One write for the status and the sent details together, so a job is never half moved.
+   ver: the version the text was made from. If the customer changed the job a moment ago (on their phone,
+   after this phone drew it), it isn't marked sent and no text goes: 'changed', so the new details can be checked.
+   Left out when the text has already gone (saving later with no internet). */
+function claimTx(id, rec, ver) {
   return db.ref(`requests/${id}`).transaction((cur) => {
     if (!cur) return cur; // not loaded yet: the server answers with the real job
     if (sameSend(cur, rec) || cur.status !== 'new') return undefined; // done already, or no longer waiting
+    if (ver && jobVer(cur) !== ver) return undefined; // changed by the customer since this phone made the text
     return Object.assign({}, cur, rec);
   }, undefined, false).then(({ snapshot }) => {
     const v = snapshot.val();
-    return sameSend(v, rec) ? { s: 'ok' } : { s: 'gone', v };
+    if (sameSend(v, rec)) return { s: 'ok' };
+    return v && v.status === 'new' && ver && jobVer(v) !== ver ? { s: 'changed', v } : { s: 'gone', v };
   });
 }
 // 'ok', 'gone' (+ the job as it is now), or 'offline': no answer in 4 s, so it's kept on this phone
 function claimJob(id, r, to) {
   const rec = sentRec(to, S.user.uid, S.user.email);
-  const keep = () => { outboxAdd({ k: 'mark', id, ref: r.ref_no, rec }); db.ref(`requests/${id}`).update(rec).catch(() => { /* the outbox has it */ }); return { s: 'offline' }; };
-  if (!online) return Promise.resolve(keep());
+  /* No answer: kept on this phone (the outbox) and saved with the same check once the internet is back.
+     Never a plain write: it would land later and overwrite a cancel, or another dispatcher's send, made meanwhile.
+     The job is hidden from the queue while it waits (setPending), so it can't be sent twice. */
+  const keep = () => { outboxAdd({ k: 'mark', id, ref: r.ref_no, rec }); return { s: 'offline' }; };
+  // Just opened and not connected yet: the queue on screen may be the saved copy from last time, so wait for the
+  // database's answer (up to 4 s) instead of trusting it. Only a phone that was online and lost it skips the wait.
+  if (!online && everOnline) return Promise.resolve(keep());
   return new Promise((resolve) => {
     let late = false;
     const t = setTimeout(() => { late = true; resolve(keep()); }, 4000);
-    claimTx(id, rec).then((c) => {
+    claimTx(id, rec, jobVer(r)).then((c) => {
       if (!late) { clearTimeout(t); resolve(c); return; }
-      // Answered after the text went: tidy up
+      // Answered after the text went. Changed by the customer meanwhile: the driver already has the text,
+      // so it's still marked sent (the outbox saves it without the check), and the dispatcher is told.
+      if (c.s === 'changed') { toast(`#${r.ref_no} was changed by the customer just as the text went to ${to || 'the driver'}. Check the new details.`, 'error', 15000); flushOutbox(); return; }
       outboxDrop(`m:${id}`);
       if (c.s === 'gone') toast(`${goneText(c.v, r.ref_no)} The text had already gone to ${to || 'the driver'}.`, 'error', 15000);
     }).catch(() => { if (!late) { clearTimeout(t); late = true; resolve(keep()); } });
@@ -4210,7 +4241,14 @@ function claimJob(id, r, to) {
 let outbox = [];
 try { outbox = JSON.parse(localStorage.getItem('ecd_outbox') || '[]') || []; } catch (e) { outbox = []; }
 const obKey = (e) => (e.k === 'mark' ? `m:${e.id}` : `n:${e.key}`);
-function saveOutbox() { try { localStorage.setItem('ecd_outbox', JSON.stringify(outbox)); } catch (e) { /* ignore */ } liveText(); }
+function saveOutbox() {
+  try { localStorage.setItem('ecd_outbox', JSON.stringify(outbox)); } catch (e) { /* ignore */ }
+  liveText();
+  // A job sent with no internet leaves the queue now; one that couldn't be saved after all comes back
+  const was = S.pending;
+  setPending();
+  if (S.pending !== was && Object.keys(S.pending).length !== Object.keys(was).length) { saveCache(); refreshAlarm(); renderAll(); }
+}
 function outboxAdd(e) { e.t = e.t || Date.now(); outbox = outbox.filter((x) => obKey(x) !== obKey(e)).concat(e); saveOutbox(); return e; }
 function outboxDrop(key) { const n = outbox.length; outbox = outbox.filter((x) => obKey(x) !== key); if (outbox.length !== n) saveOutbox(); }
 function liveText() {
@@ -4231,7 +4269,8 @@ async function flushOutbox() {
         if (e.k === 'mark') {
           const c = await claimTx(e.id, e.rec);
           outboxDrop(obKey(e));
-          if (c.s === 'gone' && !(c.v && c.v.status === 'dispatched')) toast(`${goneText(c.v, e.ref)} The text had already gone to ${e.rec.dispatched_to || 'the driver'}.`, 'error', 15000);
+          // Someone else sent it (or the customer cancelled) while this phone had no internet: the driver got a text anyway, so say so
+          if (c.s === 'gone') toast(`${goneText(c.v, e.ref)} The text had already gone to ${e.rec.dispatched_to || 'the driver'}.`, 'error', 15000);
         } else await commitNew(e);
       } catch (err) {
         // Kept for the next try; something refused 5 times is dropped so it can't block the rest
@@ -4402,11 +4441,13 @@ function pickDriver(id) {
 const sendingIds = new Set(); // jobs whose text is on its way
 // Texts straight from the phone. If the phone never reports back, stop waiting after 25 s
 // so the Send buttons don't stay locked.
+let smsBusy = 0; // texts on their way (the app doesn't update itself until they've answered)
 function smsSend(to, body) {
+  smsBusy++;
   return Promise.race([
     SmsSender.send({ to, body }),
     new Promise((_, no) => setTimeout(() => { const e = new Error('The phone didn’t confirm the text. Check Messages to see if it went.'); e.unsure = true; no(e); }, 25000))
-  ]);
+  ]).finally(() => { smsBusy = Math.max(0, smsBusy - 1); });
 }
 /* The job is marked sent the moment it's tapped, while the text goes out in the background.
    If the phone says the text failed, it goes back in the queue with the reason. */
@@ -7200,12 +7241,19 @@ async function ndSave(btn) {
   const label = btn.innerHTML;
   btn.disabled = true;
   btn.textContent = 'Saving…';
+  /* Kept on this phone first, with its key picked now (like a job sent to a driver), so no internet, or an
+     answer that never comes, can't leave the button stuck on Saving… or make the same job twice */
+  const e = outboxAdd({ k: 'new', key: db.ref('requests').push().key, r, status: 'new', to: null, text: ndEdited() ? ND.text.trim() : null, uid: S.user.uid, email: S.user.email || null });
+  const kept = () => { clearDraft(); closeSheet(); toast(`No internet. The job is saved on this phone and goes into ${r.when === 'scheduled' ? 'Scheduled' : 'the queue'} when the internet is back.`, 'info', 8000); };
   try {
-    const { ref_no: n } = await ndCommit(r, 'new', null, ndEdited() ? ND.text.trim() : null);
+    if (!online) { kept(); return; }
+    const job = await Promise.race([commitNew(e), new Promise((ok) => setTimeout(() => ok('late'), 8000))]);
+    if (job === 'late' || !job) { kept(); return; } // still saving: the outbox finishes it
     clearDraft();
     closeSheet();
-    toast(r.when === 'scheduled' ? `#${n} scheduled for ${fmtDay(r.scheduled_for)}.` : `#${n} saved to the queue.`, 'ok', 6000);
+    toast(r.when === 'scheduled' ? `#${job.ref_no} scheduled for ${fmtDay(r.scheduled_for)}.` : `#${job.ref_no} saved to the queue.`, 'ok', 6000);
   } catch (err) {
+    outboxDrop(obKey(e)); // refused (not a connection problem): the form stays open to fix it
     toast(`Couldn’t save it: ${deniedMsg(err)}`, 'error', 12000);
     if (btn.isConnected) { btn.disabled = false; btn.innerHTML = label; }
   } finally { ndSaving = false; }
@@ -8428,7 +8476,8 @@ function liveApk(build) { if (liveNeedsApk !== build) { liveNeedsApk = build; to
 // Nothing open, nothing being typed or sent, and no tap in the last 4 s
 let liveTouch = 0;
 document.addEventListener('pointerdown', () => { liveTouch = Date.now(); }, true);
-const liveIdle = () => !sheetOpen && !popOpen && !mapOpen && !voice && !sendingIds.size && !flushing && Date.now() - liveTouch > 4000
+// (also not while Teach the mic is open or recording, a job is open on the Queue page, or a text or a save is still on its way)
+const liveIdle = () => !sheetOpen && !popOpen && !mapOpen && !vlOpen && !vlRec && !voice && !Q.id && !sendingIds.size && !smsBusy && !newBusy.size && !flushing && Date.now() - liveTouch > 4000
   && !(document.activeElement && document.activeElement.matches && document.activeElement.matches('input,textarea,select'));
 // Switches by itself, no button: right away when idle, else as soon as whatever is open is finished
 let liveIdleTimer = 0;
@@ -8451,7 +8500,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { liveFront = Date.now(); liveCheck(); return; }
   if (!liveWaiting) return;
   liveHideTimer = setTimeout(() => {
-    if (document.hidden && liveWaiting && !sendingIds.size && !flushing) location.reload();
+    if (document.hidden && liveWaiting && !sendingIds.size && !smsBusy && !newBusy.size && !flushing && !vlRec) location.reload();
   }, 5000);
 });
 if (CAP || window.__ecdLiveTest) { setTimeout(() => liveCheck(true), 1500); setInterval(() => liveCheck(), 2 * 60000); } // every 2 minutes while open
@@ -8600,12 +8649,22 @@ let voiceAliases = {}, voiceMine = {}, voiceShared = {}, voiceAliasesOn = false;
 let pieceVoice = {};
 const myPieceVoicePath = () => `dispatch_settings/piece_voice/${S.user.uid}`;
 const voiceMerge = () => { voiceAliases = Object.assign({}, voiceShared, voiceMine); voiceLearnKnown(); };
+/* Started the first time the mic is needed, and stopped with the other listeners (sign out, another account
+   signing in on this phone, the midnight restart), so one person's taught words never stay on for the next */
 function listenVoiceAliases() {
   if (voiceAliasesOn || !db || !S.user) return;
   voiceAliasesOn = true;
-  db.ref(myVoicePath()).on('value', (snap) => { voiceMine = snap.val() || {}; voiceMerge(); }, () => { voiceAliasesOn = false; });
-  db.ref(VOICE_SHARED_PATH).on('value', (snap) => { voiceShared = snap.val() || {}; voiceMerge(); }, () => {});
-  db.ref(myPieceVoicePath()).on('value', (snap) => { pieceVoice = snap.val() || {}; vKindCache = null; voiceLearnKnown(); }, () => {});
+  const refs = [
+    [db.ref(myVoicePath()), (snap) => { voiceMine = snap.val() || {}; voiceMerge(); }, () => { voiceAliasesOn = false; }],
+    [db.ref(VOICE_SHARED_PATH), (snap) => { voiceShared = snap.val() || {}; voiceMerge(); }, () => {}],
+    [db.ref(myPieceVoicePath()), (snap) => { pieceVoice = snap.val() || {}; vKindCache = null; voiceLearnKnown(); }, () => {}]
+  ];
+  refs.forEach(([ref, cb, err]) => ref.on('value', cb, err));
+  S.listeners.push(() => {
+    refs.forEach(([ref, cb]) => ref.off('value', cb));
+    voiceAliasesOn = false;
+    voiceMine = {}; pieceVoice = {}; vKindCache = null; voiceMerge();
+  });
 }
 function vNorm(t) {
   return String(t || '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
