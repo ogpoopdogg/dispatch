@@ -163,17 +163,31 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     // Bottom bar: Messages, Done, Map, Today, Dispatch (Queue and Scheduled live in the numbers bar at the top)
     assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.tabbar .tab')].map((b) => b.textContent.replace(/\d+/g, '').trim())), ['Messages', 'Done', 'Map', 'Today', 'Dispatch']);
     assert.strictEqual(await page.locator('.tabbar [data-tab=queue], .tabbar [data-tab=scheduled]').count(), 0);
-    // Today: a column only for drivers who were sent something (Sara has nothing, so no column)
+    // Today: one list of lines by time, each with a coloured driver tag; driver dropdown + search on one bar
     await page.click('.tabbar [data-tab=today]');
-    await page.waitForSelector('#panel-today:not([hidden]) .td-col');
-    assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.td-col .td-head b')].map((b) => b.textContent)), ['Mike']);
-    assert.match(await page.textContent('.td-col:first-child .td-job'), /Acme Supply → Smith Co\s*#1190/);
+    await page.waitForSelector('#panel-today:not([hidden]) .td-row');
+    assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.td-row .td-chip')].map((b) => b.textContent)), ['Mike']);
+    assert.match(await page.textContent('.td-row'), /Acme Supply→Smith Co#1190/);
     assert.match(await page.textContent('#td-sub'), /1 sent today/);
+    assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('#td-drv option')].map((o) => o.textContent)), ['All drivers (1)', 'Mike (1)']);
+    await page.fill('#td-q', 'smith');
+    await page.click('#td-bar .sb-go');
+    await page.waitForFunction(() => document.querySelector('#td-list mark.hit') && document.querySelector('#td-list mark.hit').textContent === 'Smith');
+    assert.match(await page.textContent('.td-sum'), /1 of 1 jobs/);
+    await page.fill('#td-q', '#1190');
+    await page.waitForFunction(() => document.querySelectorAll('.td-row').length === 1 && document.querySelector('#td-list mark.hit').textContent === '1190');
+    await page.fill('#td-q', 'nothing like this');
+    await page.waitForFunction(() => !document.querySelector('.td-row') && /No jobs match/.test(document.getElementById('td-list').textContent));
+    await page.click('.td-x');
+    await page.waitForFunction(() => document.querySelectorAll('.td-row').length === 1 && !document.querySelector('.td-sum') && document.getElementById('td-q').value === '');
+    await page.selectOption('#td-drv', 'Mike');
+    await page.waitForFunction(() => /1 of 1 jobs · Mike/.test((document.querySelector('.td-sum') || {}).textContent || ''));
+    await page.click('.td-x');
     await shot(page, 'today');
     await page.click('#panel-today input[value=yesterday]', { force: true });
     await page.waitForFunction(() => /0 sent yesterday/.test(document.getElementById('td-sub').textContent));
     await page.click('#panel-today input[value=today]', { force: true });
-    await page.click('.td-job');
+    await page.click('.td-row');
     await page.waitForSelector('#sheet:not([hidden]) [data-detail]');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.getElementById('sheet').hidden);
