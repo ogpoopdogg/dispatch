@@ -202,7 +202,11 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     // Driver buttons above the map (only drivers with a van on the map), tap one: their van and address
     await page.evaluate(() => { window.__fakeDb.put('developer/dispatch_dashboard/driver_nicknames', { v1: 'Mike' }); window.__fakeDb.put('developer/dispatch_dashboard/drivers', { v1: { name: 'Van 3', color: '#f7c948', lastLocation: { lat: 49.85, lng: -99.95, updatedAt: Date.now() - 60000 } }, v2: { name: 'Van 5', lastLocation: { lat: 49.84, lng: -99.93, updatedAt: Date.now() } } }); });
     await page.waitForSelector('#mt-drivers .mt-drv[data-driver=d1]');
-    assert.strictEqual(await page.locator('#mt-drivers .mt-drv').count(), 1, 'Sara has no van today, so no button');
+    assert.strictEqual(await page.locator('#mt-drivers .mt-drv').count(), 2, 'Mike, plus Van 5 that nobody is signed in on (Sara has no van: no button)');
+    assert.match(await page.textContent('#mt-drivers .mt-drv[data-driver="van:v2"]'), /Van 5\s*No driver/, 'a van with no driver shows its GPS name');
+    assert.strictEqual(await page.evaluate(() => document.querySelector('#mt-drivers .mt-drv').dataset.driver), 'd1', 'drivers first');
+    // Vans parked on the same spot are stacked so every name shows (worked out from the zoom)
+    assert.ok(await page.evaluate(() => { const map = { getZoom: () => 12 }; const L = [{ id: 'a', label: 'A', pos: { lat: 49.85, lng: -99.95 } }, { id: 'b', label: 'B', pos: { lat: 49.85001, lng: -99.95 } }, { id: 'c', label: 'C', pos: { lat: 49.95, lng: -99.95 } }]; const d = vanSpread(map, L); return d.a === -12 && d.b === 12 && d.c === 0; }), 'stacked vans spread, a lone van stays put');
     // Opening the map starts its own live GPS (asks pollNow), like Route Watcher, and says it's live
     await page.waitForSelector('#mt-live.live');
     assert.match(await page.textContent('#mt-live'), /Live/);
@@ -895,6 +899,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       const mh = await pg.evaluate(() => document.querySelector('.sp-map').getBoundingClientRect().height);
       assert.ok(mh > 600, `map fills the panel (${mh}px)`);
       assert.ok(await pg.isVisible('#sp-fvans .mt-drv:has-text("Mike")'), 'a button for each driver whose van is on the map');
+      assert.ok(await pg.evaluate(() => spList().every((v) => (sp.fv || []).some((x) => x.van === v.id))), 'no van on the map is left without a button');
       await shot(pg, 'send-fullmap');
       await pg.goBack();
       await pg.waitForSelector('#nd-pop-list', { state: 'visible' });
