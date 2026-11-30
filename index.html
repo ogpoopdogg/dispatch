@@ -1934,13 +1934,17 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 .td-row:first-child{border-top:0}
 .td-row:nth-child(even){background:var(--surface-2)}
 .td-row:active{filter:brightness(.95)}
-.td-t{flex:none;width:46px;display:flex;flex-direction:column;color:var(--ink-2);font-weight:700;font-size:13.5px;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
-.td-t .td-d{font-size:11px}
-.many .td-t{width:64px}
-.td-r{flex:1;min-width:0;font-weight:750;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.td-r em{font-style:normal;color:var(--ink-3);padding:0 3px}
-.td-no{flex:none;color:var(--ink-3);font-weight:750;font-size:13px}
-.td-chip{flex:none;max-width:84px;padding:2px 8px;border-radius:99px;font-size:12.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.td-row{align-items:flex-start;padding:7px 10px}
+.td-r{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.td-p{font-weight:750}
+.td-dl{font-weight:700;color:var(--ink-2)}
+.td-dl em{font-style:normal;color:var(--ink-3);padding-right:4px}
+.td-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;padding-top:1px}
+.td-tn{display:flex;align-items:baseline;gap:5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.td-t{color:var(--ink-2);font-weight:700;font-size:13.5px}
+.td-d{color:#7c3aed;font-weight:800;font-size:12px;white-space:nowrap}
+.td-no{color:var(--ink-3);font-weight:750;font-size:13px}
+.td-chip{max-width:96px;padding:2px 8px;border-radius:99px;font-size:12.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .td-none{padding:18px 12px;text-align:center;font-size:14px;color:var(--ink-3)}
 /* The bottom bar stays in sight over Messages and other sheets (not while typing a message) */
 body.head-up .tabbar{z-index:65}
@@ -5651,7 +5655,8 @@ function renderToday() {
   const filtered = !!(TD.drv || q);
   const sum = filtered ? `<div class="td-sum"><span><b>${list.length}</b> of ${rows.length} jobs${TD.drv ? ` \u00b7 ${esc(TD.drv)}` : ''}${q ? ` \u00b7 \u201c${esc(TD.q.trim())}\u201d` : ''}</span><button class="td-x" type="button" data-act="td-clear">Clear</button></div>` : '';
   const t = (ts) => fmtTime(ts).replace(/\s*p\.?m\.?$/i, 'p').replace(/\s*a\.?m\.?$/i, 'a');
-  const line = ([id, r]) => `<button class="td-row" type="button" data-act="details" data-id="${esc(id)}"><span class="td-t">${many ? `<span class="td-d">${esc(fmtDayShort(r.dispatched_at))}</span>` : ''}${esc(t(r.dispatched_at))}</span><span class="td-r">${esc(oneLine(r.pickup && r.pickup.name))}<em>\u2192</em>${esc(oneLine(r.delivery && (r.delivery.name || r.delivery.address)) || '\u2013')}</span><span class="td-no">#${esc(r.ref_no)}</span><span class="td-chip" style="background:${tdColor(who(r))}">${esc(who(r))}</span></button>`;
+  // Idea 6 (Justin, 2026-11-30): pickup and delivery always shown in full on the left, time / # / driver stacked on the right
+  const line = ([id, r]) => `<button class="td-row" type="button" data-act="details" data-id="${esc(id)}"><span class="td-r"><span class="td-p">${esc(oneLine(r.pickup && r.pickup.name))}</span><span class="td-dl"><em>\u2192</em>${esc(oneLine(r.delivery && (r.delivery.name || r.delivery.address)) || '\u2013')}</span></span><span class="td-side">${many ? `<span class="td-d">${esc(fmtDayShort(r.dispatched_at))}</span>` : ''}<span class="td-tn"><span class="td-t">${esc(t(r.dispatched_at))}</span><span class="td-no">#${esc(r.ref_no)}</span></span><span class="td-chip" style="background:${tdColor(who(r))}">${esc(who(r))}</span></span></button>`;
   $('#td-board').innerHTML = !rows.length
     ? `<div class="empty"><span class="empty-ic">${icon('list')}</span><h3>Nothing sent ${esc(day === 'today' || day === 'yesterday' ? day : `on ${day}`)}</h3><p>Jobs sent to drivers show up here.</p></div>`
     : `${sum}<div class="td-list${many ? ' many' : ''}" id="td-list">${list.length ? list.map(line).join('') : '<div class="td-none">No jobs match</div>'}</div>`;
