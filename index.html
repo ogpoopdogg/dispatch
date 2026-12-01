@@ -7,6 +7,8 @@
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/png" href="icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -643,6 +645,8 @@ mark.hit{background:#ffe14d;color:#000;border-radius:3px;padding:0 1px;box-shado
 .card>h2 .i{width:22px;height:22px;padding:4px;border-radius:var(--r-xs);background:var(--yellow);color:#000;stroke-width:2.4}
 .card>h2 em{margin-left:auto;font-style:normal;font-weight:700;letter-spacing:.04em;color:var(--ink-3)}
 .card-note{font-size:12.5px;color:var(--ink-2);line-height:1.4;margin-bottom:6px}
+.ins-flash{animation:insFlash 1.4s ease-out}
+@keyframes insFlash{0%,40%{color:var(--accent-ink)}100%{color:var(--ink-2)}}
 .card .btn.block{margin-top:8px}
 .dev-row{display:flex;align-items:center;gap:10px;width:100%;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .dev-row b{font-size:15px;font-weight:700}
@@ -2438,6 +2442,62 @@ function textSizeSettings() {
       <p class="card-note">For this ${CAP ? 'phone' : 'computer'} only. Normal looks the same on every phone.${ph !== 100 ? ` This ${CAP ? 'phone' : 'screen'}’s own text size is set to <b>${ph}%</b>. The app doesn’t follow it, so everything still lines up.` : ''}</p>
       <div class="seg" role="radiogroup" aria-label="Text size">${TS_STEPS.map(([v, l]) => `<label><input type="radio" name="ts-size" value="${v}"${want === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
     </section>`;
+}
+/* ---------- Install app (Settings > Install app, web version only) ----------
+   Lets the computer install the web version as its own app (own window, own icon in the taskbar/dock).
+   Chrome and Edge hand the page an install prompt (beforeinstallprompt) once they're ready; the button shows it.
+   Browsers that never hand one over (Safari, Firefox) get simple steps instead.
+   Hidden in the phone app and when this window already is the installed app. */
+let instPrompt = null;
+const instDone = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true; } catch (e) { return false; } };
+function instRefresh() { const c = $('#ins-card'); if (!c) return; c.outerHTML = installSettings(); instWire(); }
+if (!CAP) {
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instPrompt = e; try { instRefresh(); } catch (er) { /* settings not open */ } });
+  addEventListener('appinstalled', () => { instPrompt = null; try { toast('Installed. Open E&C Dispatch from the desktop, Start menu or dock.', 'info', 6000); instRefresh(); } catch (er) { /* */ } });
+  addEventListener('load', () => { try { registerSw(); } catch (e) { /* no service worker: install steps still show */ } });
+}
+function instBrowser() {
+  const ua = navigator.userAgent || '';
+  if (/Edg\//.test(ua)) return 'edge';
+  if (/Firefox\//.test(ua)) return 'firefox';
+  if (/Chrome\//.test(ua) || /CriOS/.test(ua)) return 'chrome';
+  if (/Safari\//.test(ua)) return /iPhone|iPad|iPod/.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)) ? 'ios' : 'safari';
+  return 'other';
+}
+function instSteps() {
+  return {
+    chrome: 'In Chrome, click the install icon at the right end of the address bar. Or open the ⋮ menu (top right) and look for Install.',
+    edge: 'In Edge, click the install icon at the right end of the address bar. Or open the … menu (top right) > Apps > Install this site as an app.',
+    safari: 'In Safari on a Mac, open the File menu at the top of the screen and pick Add to Dock.',
+    ios: 'In Safari, tap the Share button, then Add to Home Screen.',
+    firefox: 'Firefox can’t install web apps. Open this page in Chrome or Edge, then come back here and click Install app.',
+    other: 'Open this page in Chrome or Edge, then come back here and click Install app.'
+  }[instBrowser()];
+}
+function installSettings() {
+  if (CAP || instDone()) return '';
+  const can = !!instPrompt;
+  return `<section class="card" id="ins-card">
+      <h2>${icon('plus')}Install app</h2>
+      <p class="card-note">Puts E&amp;C Dispatch on this computer as its own app, with its own window and icon. It still updates by itself.</p>
+      ${can ? '' : `<p class="card-note" id="ins-steps">${esc(instSteps())}</p>`}
+      <button class="btn btn-secondary block" type="button" id="ins-btn">${icon('plus', 'sm')}Install app</button>
+    </section>`;
+}
+function instWire() {
+  const b = $('#ins-btn');
+  if (!b) return;
+  b.addEventListener('click', async () => {
+    if (!instPrompt) {
+      const st = $('#ins-steps');
+      if (st) { st.classList.toggle('ins-flash', false); void st.offsetWidth; st.classList.toggle('ins-flash', true); }
+      return;
+    }
+    const p = instPrompt;
+    instPrompt = null;
+    try { await p.prompt(); const r = await p.userChoice; if (r && r.outcome !== 'accepted') toast('Not installed. You can click Install app again any time.', 'info', 4000); } catch (e) { /* the browser said no */ }
+    instRefresh();
+  });
 }
 const pad = (n) => String(n).padStart(2, '0');
 const localDateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -8393,6 +8453,7 @@ function renderSettings() {
   body.innerHTML = `
     ${devicesSettings()}
     ${textSizeSettings()}
+    ${installSettings()}
     ${contactsSettings()}
     ${(() => { try { return micSettings(); } catch (e) { return ''; } })()}
     ${pieceTypesSettings()}
@@ -8441,6 +8502,7 @@ function renderSettings() {
       <div class="kv"><span>App build</span><span>${esc(RUN.build || '?')}</span></div>
       <button class="btn btn-danger block" type="button" data-act="signout-ask">Sign out</button>
     </section>`;
+  instWire();
   $$('input[name=ts-size]', body).forEach((x) => x.addEventListener('change', () => { if (x.checked) tsSet(+x.value); }));
   $$('input[name=map-type]', body).forEach((x) => x.addEventListener('change', () => { S.settings.mapType = x.value; saveSettings(); if (sp.map) spStyleMap(); }));
   const tr = $('[data-map-traffic]', body);
