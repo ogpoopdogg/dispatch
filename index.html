@@ -1125,6 +1125,11 @@ body:not(.voice-on) [data-nd] input:not([type=number]):focus,body:not(.voice-on)
 .sp-head{flex:none;display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 0 4px 4px}
 .sp-titles{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.15}
 .sp-head b{font-stretch:85%;font-size:19px;font-weight:800;white-space:nowrap}
+.sp-relay{min-width:0;font-size:11.5px;font-weight:700;color:var(--ok);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.sp-relay.warn{color:var(--danger)}
+.main-phone-now{font-size:12.5px;font-weight:650;margin:2px 0 6px}
+.main-phone-now.ok{color:var(--ok)}
+.main-phone-now.warn{color:var(--danger)}
 .sp-to{min-width:0;font-size:13px;font-weight:650;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-head .icon-btn{margin-right:-6px}
 /* The text the driver gets, right where you send it, and changeable there */
@@ -2193,7 +2198,7 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
 <div class="sp" id="nd-pop" hidden>
   <div class="sp-scrim" data-act="nd-pop-close"></div>
   <div class="sp-card" role="dialog" aria-modal="true" aria-labelledby="sp-title">
-    <div class="sp-head"><div class="sp-titles"><b id="sp-title">Send</b><span class="sp-to" id="sp-to"></span></div><button class="icon-btn" type="button" data-act="nd-pop-close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="sp-head"><div class="sp-titles"><b id="sp-title">Send</b><span class="sp-to" id="sp-to"></span><span class="sp-relay" id="sp-relay" hidden></span></div><button class="icon-btn" type="button" data-act="nd-pop-close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
     <label class="sp-text"><span class="sp-text-head"><span>Driver gets</span><small id="sp-count"></small></span><textarea id="sp-textarea" rows="2" spellcheck="true" enterkeyhint="done" aria-label="Text the driver gets. Change it here if needed."></textarea></label>
     <div class="sp-map"><div class="sp-canvas" id="sp-canvas"></div><p class="sp-msg" id="sp-msg" hidden></p><button class="sp-full" type="button" data-act="sp-full" aria-pressed="false" aria-label="Make the map full screen"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Full map</span></button><div class="sp-where" id="sp-where" hidden aria-live="polite"></div><div class="sp-fvans grid" id="sp-fvans" role="group" aria-label="Drivers on the map"></div></div>
     <div class="sp-drivers" id="nd-pop-list"></div>
@@ -2827,6 +2832,7 @@ function initPushListeners() {
     try {
       await db.ref(`push_tokens/${u.uid}/${pushKey(value)}`).set({ token: value, platform: CAP.getPlatform(), email: u.email || null, updated_at: TS });
       pushState = 'on';
+      if (amMainPhone() && S.mainPhone.token !== value) db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === relayDev ? Object.assign(cur, { token: value }) : undefined), undefined, false).catch(() => {});
     } catch (err) {
       pushState = 'error';
       toast('Couldn\u2019t turn on phone alerts: ' + friendlyError(err), 'error', 9000);
@@ -3402,6 +3408,8 @@ function startListening() {
   // Chats archived or deleted from Messages, shared by every dispatcher phone
   listen(db.ref('dispatch_settings/msg_inbox'), (snap) => { S.msgInbox = snap.val() || {}; renderMsgUi(); refreshMsgs(); }, () => {});
   listen(db.ref('dispatch_settings/text_edits'), (snap) => onRemoteEdits(snap.val()), () => {});
+  // Which phone sends the texts typed on a computer (Settings > Main phone)
+  listen(db.ref(MAIN_PATH), (snap) => { S.mainPhone = snap.val() || null; relayWatch(); refreshSettings(); spRelayNote(); }, () => {});
   // Days closed (Settings) and customers asking to delete their account
   listen(db.ref('shop_calendar'), (snap) => { S.calendar = snap.val() || {}; S.calendarError = false; refreshCalendar(); }, () => { S.calendarError = true; refreshSettings(); });
   listen(db.ref('deletion_requests'), (snap) => { S.deletions = snap.val() || {}; S.deletionsError = false; refreshSettings(); }, () => { S.deletionsError = true; refreshSettings(); });
@@ -4449,6 +4457,157 @@ function smsSend(to, body) {
     new Promise((_, no) => setTimeout(() => { const e = new Error('The phone didn’t confirm the text. Check Messages to see if it went.'); e.unsure = true; no(e); }, 25000))
   ]).finally(() => { smsBusy = Math.max(0, smsBusy - 1); });
 }
+/* ---------------- Texts from the computer, sent by the main phone (Justin, 2026-12-01) ----------------
+   A computer can't text. When someone holds Send to driver on the web version, the text is put in
+   dispatch_settings/sms_out/<key> and the "main phone" (Settings > Main phone; one phone at a time, saved in
+   dispatch_settings/main_phone) sends it from its own number and marks it sent or failed. The computer
+   watches that one entry and acts like the phone does: sent = done, failed = back in the queue.
+   No double texts: the phone takes each text with a transaction (waiting -> sending) before it sends,
+   so only one phone, once, can ever send it. If no phone takes it in RELAY_WAIT, the computer cancels
+   it with the same kind of transaction (waiting -> cancelled), so a phone that wakes up later can't send it.
+   If the app on the main phone is closed, a Cloud Function (notifyMainPhoneOnText) sends it a
+   "Tap to send" alert; tapping it opens the app, which then sends the text by itself. */
+const MAIN_PATH = 'dispatch_settings/main_phone';
+const OUT_PATH = 'dispatch_settings/sms_out';
+const RELAY_WAIT = 100000;    // the computer waits this long for the main phone to take the text
+const RELAY_MAX_AGE = 180000; // a phone never sends a text older than this (the computer has given up on it)
+const RELAY_SEEN_GAP = 60000; // the main phone says "still here" this often while its app is running
+// This phone or computer (same id the Devices list uses)
+const relayDev = (() => {
+  let id = '';
+  try { id = localStorage.getItem('ecd_device_id') || ''; } catch (e) { /* private mode */ }
+  if (!/^d[a-z0-9]{8,20}$/.test(id)) {
+    id = `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    try { localStorage.setItem('ecd_device_id', id); } catch (e) { /* this visit only */ }
+  }
+  return id;
+})();
+const relayModel = () => { const m = /Android [^;)]*;\s*([^;)]+?)(?:\s+Build\/[^;)]*)?[;)]/.exec(navigator.userAgent || ''); return (m && m[1].trim() !== 'K' && m[1].trim()) || 'Android phone'; };
+const amMainPhone = () => !!(CAP && SmsSender && S.mainPhone && S.mainPhone.dev === relayDev);
+const relayReady = () => !CAP && !!(S.mainPhone && S.mainPhone.dev) && !!db && !!S.user;
+const canText = () => !!SmsSender || relayReady();
+const mainPhoneName = (m) => (m ? `${capFirst(String(m.user || '').split('@')[0]) || 'Phone'} · ${m.model || 'Android phone'}` : '');
+const mainPhoneAwake = (m) => !!(m && m.seen && Date.now() + serverOffset - m.seen < RELAY_SEEN_GAP * 2.5);
+// Sends a text: straight from this phone, or (on a computer) through the main phone
+function textOut(to, body, info) { return SmsSender ? smsSend(to, body) : relaySend(to, body, info || {}); }
+// A computer with no main phone set: say so; the old way (a new text in Messages) is one tap away
+function noMainPhone(old) {
+  toast('This computer can’t text, and no main phone is set. On the phone you text from, open Settings and turn on Main phone.', 'error', 15000, { label: 'Text it myself', run: old });
+}
+function relaySend(to, body, info) {
+  if (!relayReady()) return Promise.reject(new Error('No main phone is set.'));
+  smsBusy++;
+  const ref = db.ref(OUT_PATH).push();
+  const m = S.mainPhone;
+  return new Promise((ok, no) => {
+    let over = false, nudge = null;
+    const timers = [];
+    const end = (fn, v) => {
+      if (over) return;
+      over = true;
+      ref.off('value', seen);
+      timers.forEach(clearTimeout);
+      if (nudge) nudge();
+      fn(v);
+    };
+    const seen = (s) => {
+      const e = s.val();
+      if (!e) return;
+      if (e.status === 'sent') { toast(`Text sent from the main phone (${mainPhoneName(m)})`, 'ok'); end(ok); }
+      else if (e.status === 'failed') end(no, new Error(e.err || 'The main phone couldn’t send it.'));
+      else if (e.status === 'unsure') end(no, Object.assign(new Error(e.err || ''), { unsure: true }));
+      else if (e.status === 'cancelled') end(no, new Error(`The main phone (${mainPhoneName(m)}) didn’t pick it up, so it wasn’t sent. Open the app on that phone, then try again.`));
+    };
+    ref.on('value', seen);
+    ref.set({ to, body, driver: info.driver || null, ref_no: info.ref || null, rid: info.rid || null, status: 'waiting', phone: m.dev, at: TS, by_uid: S.user.uid, by: S.user.email || null })
+      .catch((err) => end(no, new Error(`It couldn’t reach the main phone: ${friendlyError(err)}`)));
+    // Still waiting after a few seconds: the main phone's app is probably closed
+    timers.push(setTimeout(() => {
+      nudge = toast(`Waiting for the main phone (${mainPhoneName(m)})… If its app is closed, tap the “Tap to send” alert on it.`, 'info', RELAY_WAIT);
+    }, 8000));
+    // Nobody took it: cancel it so it can never go out late
+    timers.push(setTimeout(() => {
+      ref.transaction((cur) => {
+        if (cur === null) return null;
+        if (!cur || cur.status !== 'waiting') return undefined;
+        return Object.assign(cur, { status: 'cancelled', done_at: Date.now() + serverOffset });
+      }, undefined, false).catch(() => { /* the watcher or the last timer ends it */ });
+    }, RELAY_WAIT));
+    timers.push(setTimeout(() => end(no, Object.assign(new Error('The main phone took the text but didn’t say if it went.'), { unsure: true })), RELAY_WAIT + 45000));
+  }).finally(() => { smsBusy = Math.max(0, smsBusy - 1); });
+}
+// Settings > Main phone: on = this phone sends the computer's texts (and any other phone stops)
+async function setMainPhone(on) {
+  if (!db || !S.user) return;
+  try {
+    if (on) await db.ref(MAIN_PATH).set({ dev: relayDev, uid: S.user.uid, user: S.user.email || null, model: relayModel(), token: pushToken || null, on_at: TS, seen: TS });
+    else await db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === relayDev ? null : undefined));
+    toast(on ? 'This is the main phone now. Texts from the computer go out from here.' : 'This phone is no longer the main phone.', on ? 'ok' : 'info', 6000);
+  } catch (err) { toast(`Couldn’t change the main phone: ${friendlyError(err)}`, 'error', 9000); refreshSettings(); }
+}
+let relayRef = null, relayBeat = null, relayTidyAt = 0;
+const relayTaken = new Set(); // texts this phone has already tried to take
+// Called whenever the main phone changes: the main phone watches the list of texts, the others don't
+function relayWatch() {
+  const want = amMainPhone();
+  if (want && !relayRef) {
+    relayRef = db.ref(OUT_PATH);
+    relayRef.on('value', relayPick, () => {});
+    const beat = () => {
+      if (!amMainPhone()) return;
+      // "Still here", only while it's still this phone (another phone may have just taken over)
+      db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === relayDev ? Object.assign(cur, { seen: Date.now() + serverOffset, token: pushToken || cur.token || null, model: relayModel() }) : undefined), undefined, false).catch(() => {});
+    };
+    beat();
+    relayBeat = setInterval(beat, RELAY_SEEN_GAP);
+    S.listeners.push(relayUnwatch);
+  } else if (!want && relayRef) relayUnwatch();
+}
+function relayUnwatch() {
+  if (relayRef) relayRef.off('value', relayPick);
+  relayRef = null;
+  clearInterval(relayBeat);
+  relayBeat = null;
+}
+function relayPick(snap) {
+  const all = snap.val() || {};
+  const now = Date.now() + serverOffset;
+  Object.entries(all).forEach(([k, e]) => { if (e && e.status === 'waiting' && !relayTaken.has(k)) relayClaim(k); });
+  // Old texts are tidied away (two days), so the list stays small
+  if (now - relayTidyAt > 3600000) {
+    relayTidyAt = now;
+    Object.entries(all).forEach(([k, e]) => { if (!e || !e.at || now - e.at > 2 * 86400000) db.ref(`${OUT_PATH}/${k}`).remove().catch(() => {}); });
+  }
+}
+async function relayClaim(k) {
+  relayTaken.add(k);
+  const ref = db.ref(`${OUT_PATH}/${k}`);
+  let res;
+  try {
+    res = await ref.transaction((cur) => {
+      if (cur === null) return null; // not loaded yet: the server answers with the real one
+      if (!cur || cur.status !== 'waiting') return undefined; // already taken, sent or cancelled
+      const old = cur.at && Date.now() + serverOffset - cur.at > RELAY_MAX_AGE;
+      return Object.assign(cur, old
+        ? { status: 'failed', err: 'It waited too long for the main phone, so it wasn’t sent.', done_at: Date.now() + serverOffset }
+        : { status: 'sending', phone: relayDev, picked_at: Date.now() + serverOffset });
+    }, undefined, false);
+  } catch (err) { relayTaken.delete(k); return; } // try again on the next change
+  const e = res && res.committed && res.snapshot && res.snapshot.val();
+  if (!e || e.status !== 'sending' || e.phone !== relayDev) return;
+  clearAlert(`sms-${k}`);
+  let upd;
+  try {
+    if (!e.to || !e.body) throw new Error('The text or the phone number was missing.');
+    await smsSend(cleanPhone(e.to), String(e.body));
+    upd = { status: 'sent' };
+    toast(`Sent${e.ref_no ? ` #${e.ref_no}` : ''} to ${e.driver || e.to} for the computer`, 'ok');
+  } catch (err) {
+    upd = err && err.unsure ? { status: 'unsure', err: (err && err.message) || '' } : { status: 'failed', err: (err && err.message) || 'The phone couldn’t send it.' };
+  }
+  upd.done_at = Date.now() + serverOffset;
+  ref.update(upd).catch(() => { /* no internet: Firebase sends it when it's back */ });
+}
 /* The job is marked sent the moment it's tapped, while the text goes out in the background.
    If the phone says the text failed, it goes back in the queue with the reason. */
 async function sendToDriver(id, did) {
@@ -4458,13 +4617,13 @@ async function sendToDriver(id, did) {
   if (!r || !d) return;
   const text = textFor(id, r);
   const inMessages = () => launch(`sms:${encodeURIComponent(cleanPhone(d.phone))}?body=${encodeURIComponent(text)}`);
-  if (!SmsSender) { inMessages(); markRequestDispatched(id, r, d.name, ' Don\u2019t send the text in Messages.'); return; }
+  if (!canText()) { const old = () => { inMessages(); markRequestDispatched(id, r, d.name, ' Don\u2019t send the text in Messages.'); }; if (CAP) old(); else noMainPhone(old); return; }
   sendingIds.add(id);
   const done = toast(`Sending #${r.ref_no} to ${d.name}\u2026`, 'info', 25000);
   // Checked before the text goes: a job just cancelled (or sent by someone else) gets no text
   const ok = await markRequestDispatched(id, r, d.name).catch(() => false);
   if (!ok) { sendingIds.delete(id); done(); return; }
-  try { await smsSend(cleanPhone(d.phone), text); }
+  try { await textOut(cleanPhone(d.phone), text, { driver: d.name, ref: r.ref_no, rid: id }); }
   catch (err) {
     if (err && err.unsure) { smsUnsure(r.ref_no, d, inMessages); return; }
     await backToQueue(id, r);
@@ -4513,9 +4672,9 @@ async function resendTo(id, did) {
   const text = textFor(id, r);
   const inMessages = () => launch(`sms:${encodeURIComponent(cleanPhone(d.phone))}?body=${encodeURIComponent(text)}`);
   const note = () => { if (f.kind === 'done' && db && S.user && r.dispatched_to !== d.name) db.ref(`requests/${id}`).update({ dispatched_to: d.name }).catch(() => { /* the text went anyway */ }); };
-  if (!SmsSender) { inMessages(); note(); return; }
+  if (!canText()) { const old = () => { inMessages(); note(); }; if (CAP) old(); else noMainPhone(old); return; }
   const done = toast(`Sending #${r.ref_no} to ${d.name}\u2026`, 'info', 25000);
-  try { await smsSend(cleanPhone(d.phone), text); showSent(`Sent to ${d.name}`); note(); }
+  try { await textOut(cleanPhone(d.phone), text, { driver: d.name, ref: r.ref_no, rid: id }); showSent(`Sent to ${d.name}`); note(); }
   catch (err) {
     if (err && err.unsure) { note(); smsUnsure(r.ref_no, d, inMessages); return; }
     toast(`#${r.ref_no} wasn\u2019t sent to ${d.name}. ${(err && err.message) || ''}`, 'error', 15000, { label: 'Open in Messages', run: () => { inMessages(); note(); } });
@@ -6582,6 +6741,7 @@ function openSendPanel(title, pickup, onSend, swap, jobId, route) {
   spMsg('');
   $('#sp-title').textContent = title;
   $('#sp-to').textContent = route || (pickup && pickup.name ? `Pickup: ${pickup.name}` : '');
+  spRelayNote();
   spTextUi();
   const rows = byName(S.contacts.drivers).map(([did, d]) => `<button class="pick drv novan" type="button" data-hold-driver="${esc(did)}" aria-label="${esc(d.name)}. Hold to send."><span class="avatar">${esc(initials(d.name))}</span><span class="grow"><span class="drv-name">${esc(d.name)}</span><small>Not assigned</small></span><span class="drv-km"></span></button>`).join('');
   $('#nd-pop-list').innerHTML = rows ? `<div class="drv-list">${rows}</div>` : '<p class="pick-note">No drivers yet. Add them in Settings › Drivers.</p>';
@@ -6728,6 +6888,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { spHiddenAt = Date.now(); return; }
   if (popOpen && sp.pollFn && Date.now() - spHiddenAt > 20000) { spGpsWait(); sp.pollFn(); }
 });
+// Computer only: which phone the text goes out from (or that none is set)
+function spRelayNote() {
+  const el = $('#sp-relay');
+  if (!el) return;
+  el.hidden = !!CAP;
+  if (CAP) return;
+  const m = S.mainPhone;
+  el.classList.toggle('warn', !(m && m.dev));
+  el.textContent = m && m.dev ? `Sends from ${mainPhoneName(m)}${mainPhoneAwake(m) ? '' : ' (app closed: Tap to send alert)'}` : 'No main phone set: this computer can\u2019t text. Turn on Main phone in a phone\u2019s Settings.';
+}
 function spMsg(text) { const m = $('#sp-msg'); if (m) { m.textContent = text || ''; m.hidden = !text; } }
 const spNick = (id) => { const n = sp.nicks && sp.nicks[id]; return typeof n === 'string' && n.trim() ? n.trim() : ''; };
 const kmBetween = (a, b) => {
@@ -7212,9 +7382,9 @@ async function ndSendDriver(did) {
   const text = ndFinal(r);
   const custom = ndEdited() ? text : null;
   const inMessages = () => launch(`sms:${encodeURIComponent(cleanPhone(d.phone))}?body=${encodeURIComponent(text)}`);
-  if (!SmsSender) { inMessages(); ndSent(r, d.name, custom); return; }
+  if (!canText()) { const old = () => { inMessages(); ndSent(r, d.name, custom); }; if (CAP) old(); else noMainPhone(old); return; }
   const done = toast(`Sending to ${d.name}…`, 'info', 25000);
-  const sms = smsSend(cleanPhone(d.phone), text);
+  const sms = textOut(cleanPhone(d.phone), text, { driver: d.name });
   const saved = ndSent(r, d.name, custom);
   try { await sms; }
   catch (err) {
@@ -8033,6 +8203,7 @@ function renderSettings() {
       <p class="reach ${reach.cls}" id="alert-reach">${esc(reach.text)}</p>
       <button class="btn btn-secondary block" type="button" data-act="test-alert">${icon('bell', 'sm')}Test the alert</button>
     </section>
+    ${mainPhoneSettings()}
     ${CAP ? `<section class="card">
       <h2>${icon('sound')}When the app is closed</h2>
       <p class="card-note">${esc(pushInfo)} If alerts arrive late, set the app’s battery use to Unrestricted in Settings > Apps > E&C Dispatch > Battery.</p>
@@ -8061,6 +8232,8 @@ function renderSettings() {
     zr.addEventListener('input', () => { zr.previousElementSibling.querySelector('small').textContent = `${zr.value}%`; });
     zr.addEventListener('change', () => { S.settings.vanZoom = +zr.value; saveSettings(); });
   }
+  const mp = $('[data-main-phone]', body);
+  if (mp) mp.addEventListener('change', () => setMainPhone(mp.checked));
   $$('[data-rem]', body).forEach((x) => x.addEventListener('change', () => saveReminders({ [x.dataset.rem]: x.type === 'checkbox' ? x.checked : x.value })));
   $$('[data-nd-def]', body).forEach((x) => x.addEventListener('change', () => { S.settings.nd = Object.assign(ndDefaults(), { [x.dataset.ndDef]: x.value }); saveSettings(); }));
   $$('[data-setting]', body).forEach((x) => x.addEventListener('change', async () => {
@@ -8074,6 +8247,22 @@ function renderSettings() {
     saveSettings();
     if (key === 'sound') updateSoundUi();
   }));
+}
+// Settings > Main phone (phones: the switch) or Texts from this computer (web: which phone sends them)
+function mainPhoneSettings() {
+  const m = S.mainPhone, mine = amMainPhone();
+  const now = m && m.dev ? `<p class="main-phone-now ${mainPhoneAwake(m) || mine ? 'ok' : 'warn'}">Main phone now: ${esc(mainPhoneName(m))}${mine ? ' (this phone)' : mainPhoneAwake(m) ? ' \u00b7 app open' : m.seen ? ` \u00b7 app last open ${esc(ago(m.seen - serverOffset))}` : ''}</p>` : '<p class="main-phone-now warn">No main phone yet.</p>';
+  if (!CAP) return `<section class="card">
+      <h2>${icon('send')}Texts from this computer</h2>
+      ${now}
+      <p class="card-note">A computer can\u2019t text. When you hold a driver in Send to driver, the main phone sends the text from its number, and you see Sent here. ${m && m.dev ? 'If its app is closed, it gets a \u201cTap to send\u201d alert.' : 'To pick it: on the phone you text from, open Settings and turn on Main phone.'}</p>
+    </section>`;
+  return `<section class="card">
+      <h2>${icon('send')}Main phone</h2>
+      <div class="setting"><span class="grow">This is the main phone<small>Texts sent from the computer go out from this phone.</small></span><span class="switch"><input type="checkbox" data-main-phone${mine ? ' checked' : ''} aria-label="This is the main phone"><span></span></span></div>
+      ${now}
+      <p class="card-note">Only one phone at a time: turning it on here turns it off on the other phone. Keep this phone signed in, with internet. Set its battery use to <b>Unrestricted</b>: phone Settings \u203a Apps \u203a E&amp;C Dispatch \u203a Battery \u203a Unrestricted. If the app is closed, a \u201cTap to send\u201d alert comes; tap it and the text goes by itself.</p>
+    </section>`;
 }
 const refreshSettings = () => { if (S.tab === 'settings' && !$('#view-app').hidden) renderSettings(); };
 function applyTheme() { document.documentElement.dataset.theme = 'light'; } // light only

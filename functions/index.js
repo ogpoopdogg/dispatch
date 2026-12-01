@@ -35,6 +35,7 @@ const { reminderFor, inHours, workingNow, localParts, TIME_ZONE } = require('./r
 const { historyKey, missingKeys } = require('./history');
 const { customerAlertForRequest, customerAlertForMessage, recipientsFor, generalRecipients, handOverTo } = require('./customer');
 const { isStaffEmail, emailKey, signUpRefusal } = require('./signup');
+const { mainPhoneAlert, MAIN_PHONE_GRACE_MS } = require('./textrelay');
 
 /** Collects push tokens for staff (staff/<uid> === true), optionally for one person only. */
 async function staffTokens(onlyUid) {
@@ -130,6 +131,31 @@ exports.notifyStaffOnMessage = onValueWritten('/messages/{id}', async (event) =>
     body: msg.body,
     tag: `msg-${after.company_id || event.params.id}`, // a newer message from the same customer replaces the older one
     data: { kind: 'message', companyId: String(after.company_id || ''), requestId: String(after.rid || '') }
+  });
+});
+
+/* Texts typed on a computer wait in dispatch_settings/sms_out for the main phone (see textrelay.js).
+   If the main phone hasn't taken one after a few seconds, its app is probably closed: it gets a
+   "Tap to send" alert, and tapping it opens the app, which sends the text by itself. */
+exports.notifyMainPhoneOnText = onValueWritten('/dispatch_settings/sms_out/{id}', async (event) => {
+  const after = event.data.after.val();
+  if (!after || event.data.before.exists() || after.status !== 'waiting') return;
+  await new Promise((ok) => setTimeout(ok, MAIN_PHONE_GRACE_MS));
+  const db = admin.database();
+  const id = event.params.id;
+  const [nowSnap, mainSnap] = await Promise.all([
+    db.ref(`dispatch_settings/sms_out/${id}`).once('value'),
+    db.ref('dispatch_settings/main_phone').once('value')
+  ]);
+  const main = mainSnap.val();
+  const staff = main && main.uid ? (await db.ref(`staff/${main.uid}`).once('value')).val() === true : false;
+  const alert = mainPhoneAlert(nowSnap.val(), main, staff);
+  if (!alert) return;
+  await send([{ token: main.token, path: 'dispatch_settings/main_phone/token' }], {
+    title: alert.title,
+    body: alert.body,
+    tag: `sms-${id}`, // the app clears it once the text is sent
+    data: { kind: 'sms', id: String(id) }
   });
 });
 
