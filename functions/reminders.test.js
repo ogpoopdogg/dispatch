@@ -60,3 +60,24 @@ test('alerts follow work hours even with queue reminders switched off', () => {
   assert.strictEqual(workingNow(null, Date.parse('2026-12-25T16:00:00Z'), null), false, 'Christmas Day');
   assert.strictEqual(workingNow(null, WED_10AM, { closed: true }), false, 'closed in Settings');
 });
+// Brandon time on a day, whatever offset this computer's time zone data gives Manitoba
+function brandon(date, hm) {
+  const { localParts } = require('./reminders');
+  const want = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
+  for (let off = 3; off <= 8; off++) {
+    const t = Date.parse(`${date}T00:00:00Z`) + (want + off * 60) * 60000;
+    const p = localParts(t);
+    if (p.date === date && p.minutes === want) return t;
+  }
+  throw new Error(`no time for ${date} ${hm}`);
+}
+test('a day that closes early (Christmas Eve at 12) is open in the morning only', () => {
+  const eve = { closed: true, closes_at: '12:00', note: 'Christmas Eve' };
+  assert.strictEqual(workingNow(null, brandon('2026-12-24', '10:00'), eve), true, '10 am: still open');
+  assert.strictEqual(workingNow(null, brandon('2026-12-24', '11:59'), eve), true, '11:59 am: still open');
+  assert.strictEqual(workingNow(null, brandon('2026-12-24', '12:00'), eve), false, '12 pm: closed');
+  assert.strictEqual(workingNow(null, brandon('2026-12-24', '13:00'), eve), false, '1 pm: closed');
+  assert.strictEqual(workingNow(null, brandon('2026-12-24', '06:00'), eve), false, 'before 6:30: not open yet');
+  assert.strictEqual(workingNow(null, brandon('2026-12-26', '10:00'), { closed: true, closes_at: '12:00' }), true, 'a Saturday open until noon');
+  assert.strictEqual(workingNow(null, brandon('2026-12-24', '10:00'), { closed: true, closes_at: 'bad' }), false, 'a broken time is closed all day');
+});

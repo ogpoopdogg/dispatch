@@ -826,6 +826,21 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await page.click(`.cal-day[data-day="${xmas}"]`);
       await page.click('[data-act=cal-reset]');
       await page.waitForFunction((ds) => window.__fakeDb.get(`shop_calendar/${ds}`) === null, xmas);
+      // Close early: a day closes at a time (Christmas Eve at 12 pm), open in the morning
+      const eve = `${yr}-12-24`;
+      if (eve > await page.evaluate(() => todayStr())) {
+        await page.click(`.cal-day[data-day="${eve}"]`);
+        if (await page.$('form[data-cal-close]:not([data-builtin]) #cal-note')) await page.fill('#cal-note', 'Christmas Eve');
+        await page.fill('#cal-at', '12:00');
+        await page.click('form[data-cal-close] button[data-early]');
+        await page.waitForFunction((ds) => { const v = window.__fakeDb.get(`shop_calendar/${ds}`); return v && v.closed === true && v.closes_at === '12:00'; }, eve);
+        await page.waitForFunction((ds) => /early/.test(document.querySelector(`.cal-day[data-day="${ds}"]`).className), eve);
+        assert.match(await page.evaluate((ds) => dayState(ds).why, eve), /^Closes at 12:00 pm/);
+        assert.match(await page.textContent('#cal-box .cal-list'), /Closes at 12:00 pm/);
+        await page.click(`.cal-day[data-day="${eve}"]`);
+        await page.click('[data-act=cal-reset]');
+        await page.waitForFunction((ds) => window.__fakeDb.get(`shop_calendar/${ds}`) === null, eve);
+      }
       // A customer asks to delete their account: it's listed until staff tap Done
       await page.evaluate(() => window.__fakeDb.put('deletion_requests/cu9', { at: Date.now(), email: 'gone@acme.ca', name: 'Gone Person', company_name: 'Acme' }));
       await page.waitForSelector('[data-act=del-done][data-uid=cu9]');
