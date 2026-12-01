@@ -55,6 +55,8 @@
     set(v) { put(this.path, v); notify(); return Promise.resolve(); }
     update(o) { Object.entries(o).forEach(([k, v]) => put(`${this.path}/${k}`, v)); notify(); return Promise.resolve(); }
     remove() { return this.set(null); }
+    // Firebase writes this when the phone drops off; the fake never drops off
+    onDisconnect() { return { update: () => Promise.resolve(), set: () => Promise.resolve(), cancel: () => Promise.resolve() }; }
     push(v) { const r = this.child(pushId()); const p = v === undefined ? Promise.resolve() : r.set(v); r.then = p.then.bind(p); return r; }
     // Returning undefined aborts, like the real one (nothing is written)
     transaction(fn) {
