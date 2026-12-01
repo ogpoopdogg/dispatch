@@ -1299,6 +1299,15 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.evaluate(() => __fakeDb.put('dispatch_settings/piece_types/tire-rim', { one: 'tire rim', many: 'tire rims', t: 1 }));
       await pg.waitForSelector('#pt-card .pt-mine:has-text("Tire rims")');
       assert.strictEqual(await said('GNR Electric to AAA Bobcat four tire rims collect'), 'GNR Electric|AAA Bobcat|4 tire rims|collect|');
+      // Request Pickup saves the kind as "c_<name>" and the database takes 20 letters: longer names are refused here
+      await pg.fill('#pt-card input[name=one]', 'pressure washer part');
+      await pg.press('#pt-card input[name=one]', 'Enter');
+      await pg.waitForFunction(() => [...document.querySelectorAll('.toast')].some((x) => /too long \(18 letters/.test(x.textContent)));
+      assert.ok(!(await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/piece_types/pressure-washer-part'))), 'not saved');
+      await pg.evaluate(() => __fakeDb.put('dispatch_settings/piece_types/pressure-washer-part', { one: 'pressure washer part', many: 'pressure washer parts', t: 1 }));
+      await pg.waitForSelector('#pt-card .pt-long:has-text("Pressure washer parts")');
+      await pg.evaluate(() => __fakeDb.put('dispatch_settings/piece_types/pressure-washer-part', null));
+      await pg.waitForSelector('#pt-card .pt-long', { state: 'detached' });
       await shot(pg, 'piece-types');
       // Teach the mic piece types: pick Bags, say "two backs", "backs" is saved as bags for this person
       await pg.click('[data-act=teach-pieces]');
@@ -1555,6 +1564,9 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForFunction(() => !sendingIds.size && !smsBusy);
       await pg.waitForFunction(() => window.__fakeDb.get('requests/r2').status === 'new');
       assert.ok(await pg.locator('.toast.error', { hasText: 'No signal.' }).count(), 'the phone\'s reason shows');
+      // A computer can't open Messages: the toast offers Send again (through the main phone), never Open in Messages
+      assert.ok(await pg.locator('.toast.error', { hasText: 'No signal.' }).locator('button:has-text("Send again")').count(), 'computer: Send again');
+      assert.strictEqual(await pg.locator('.toast button:has-text("Open in Messages")').count(), 0, 'computer: no Open in Messages');
       // Settings shows the main phone
       await pg.evaluate(() => switchTab('settings'));
       await pg.waitForSelector('#settings-body .main-phone-now');
@@ -1610,6 +1622,12 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       // Switched off: it stops being the main phone
       await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = false; x.dispatchEvent(new Event('change')); });
       await pg.waitForFunction(() => !S.mainPhone && !amMainPhone());
+      // Signing out on the main phone stops it being the main phone, so the computer can't text
+      await pg.evaluate(() => switchTab('settings'));
+      await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = true; x.dispatchEvent(new Event('change')); });
+      await pg.waitForFunction(() => amMainPhone());
+      await pg.evaluate(() => signOut());
+      await pg.waitForFunction(() => !window.__fakeDb.get('dispatch_settings/main_phone'));
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
@@ -1630,6 +1648,35 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForFunction(() => Math.abs(parseFloat(getComputedStyle(document.body).fontSize) - 15 / 1.3) < 0.02);
       await pg.waitForFunction(() => { const d = window.__fakeDb.get(`dispatch_settings/devices/${DEV_ID}`); return d && d.text === 130 && d.text_app === 100 && d.width > 0; });
       assert.deepStrictEqual(tz.errors, []);
+      await pg.close();
+    }
+    // A text from a computer page that was closed before the main phone answered: warned about next time
+    {
+      const data = JSON.parse(JSON.stringify(DATA));
+      const t = Date.now() - 5 * 60000;
+      data.requests.r1 = Object.assign({}, data.requests.r1, { status: 'dispatched', dispatched_at: t - 2000, dispatched_to: 'Mike' });
+      data.dispatch_settings = {
+        main_phone: { dev: 'dotherphone1', uid: 'staff9', user: 'gil@ec.com', model: 'Pixel 8', seen: Date.now() },
+        sms_out: {
+          w1: { to: '2045550111', body: 'x', driver: 'Mike', ref_no: 1201, rid: 'r1', status: 'waiting', at: t, by_uid: 'staff1' },
+          u1: { to: '2045550122', body: 'y', driver: 'Sara', ref_no: 1202, status: 'sending', at: t, by_uid: 'staff1' },
+          o1: { to: '2045550122', body: 'z', driver: 'Sara', status: 'failed', at: t, by_uid: 'staff9' }, // someone else's
+          s1: { to: '2045550122', body: 'z', driver: 'Sara', status: 'sent', at: t, by_uid: 'staff1' }
+        }
+      };
+      const pw2 = await open(browser, base, { user: STAFF, data }, () => { window.__ecdWarnFrom = 1; });
+      const pg = pw2.page;
+      await pg.waitForFunction(() => (window.__fakeDb.get('dispatch_settings/sms_out/w1') || {}).told === true);
+      const w1 = await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/sms_out/w1'));
+      assert.strictEqual(w1.status, 'cancelled', 'never picked up: cancelled so it can\'t go out late');
+      await pg.waitForFunction(() => window.__fakeDb.get('requests/r1').status === 'new');
+      await pg.waitForSelector('.toast.error:has-text("#1201 to Mike")');
+      assert.match(await pg.textContent('.toast.error:has-text("#1201 to Mike")'), /NOT sent.*back in the queue/);
+      await pg.waitForSelector('.toast.error:has-text("#1202 to Sara")');
+      assert.ok(!(await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/sms_out/o1'))).told, 'someone else\'s text is not mine to warn about');
+      assert.ok(!(await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/sms_out/s1'))).told, 'a sent one needs no warning');
+      await shot(pg, 'relay-closed-warning');
+      assert.deepStrictEqual(pw2.errors, []);
       await pg.close();
     }
     console.log('dispatch smoke test passed');
