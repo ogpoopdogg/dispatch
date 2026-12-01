@@ -531,14 +531,11 @@ body.kb-chat #sheet .pin-bottom,body.kb-chat #sheet .remove-far{display:none}
 .board-row .req-no{font-size:15px}
 .board-row .grow{flex:1;min-width:0;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board-row small{display:block;font-weight:500;font-size:12px;color:var(--ink-2)}
-/* Big screens: the map on the right */
-.desk{display:none}
+/* Big screens (computer): no side map (removed 2026-12-01, the Map tab is the map); every page uses the whole width */
 @media (min-width:1100px){
-  .desk{display:block;position:fixed;top:var(--head-h);right:0;bottom:calc(var(--nav-h) + var(--safe-b));width:44vw;padding:10px 12px 10px 0;z-index:1}
-  .desk-map{width:100%;height:100%;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#e8e6df}
-  main.app-main{margin:0 calc(44vw + 4px) 0 0;max-width:none;padding-left:16px}
-  .dock{right:44vw}
-  .cards{grid-template-columns:minmax(0,1fr)}
+  main.app-main{max-width:none;padding-left:16px;padding-right:16px}
+  .topbar-in,.tabbar-in{max-width:none}
+  .mt-drivers{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))} /* Map: more driver buttons per row, so the map gets the room */
 }
 /* ---------- Driver picker ---------- */
 .avatar{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:var(--r-sm);background:var(--yellow);color:#000;font-stretch:75%;font-weight:800;font-size:14px;letter-spacing:.02em}
@@ -647,6 +644,21 @@ mark.hit{background:#ffe14d;color:#000;border-radius:3px;padding:0 1px;box-shado
 .card>h2 em{margin-left:auto;font-style:normal;font-weight:700;letter-spacing:.04em;color:var(--ink-3)}
 .card-note{font-size:12.5px;color:var(--ink-2);line-height:1.4;margin-bottom:6px}
 .card .btn.block{margin-top:8px}
+.dev-row{display:flex;align-items:center;gap:10px;width:100%;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dev-row b{font-size:15px;font-weight:700}
+.dev-row b em{font-style:normal;font-size:11px;font-weight:700;color:#1d4ed8;background:#eff6ff;border-radius:99px;padding:1px 7px;margin-left:4px;vertical-align:1px}
+.dev-row small{display:block;color:var(--ink-2);font-size:13px;line-height:1.35}
+.dev-dot{flex:none;width:12px;height:12px;border-radius:50%;background:var(--ink-3)}
+.dev-row.ok .dev-dot{background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.18)}
+.dev-row.old .dev-dot{background:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.18)}
+.dev-build{flex:none;min-width:84px;text-align:right}
+.dev-build b{display:block;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.dev-row.ok .dev-build small{color:#15803d;font-weight:700}
+.dev-row.old .dev-build b,.dev-row.old .dev-build small{color:#dc2626;font-weight:700}
+.dev-on{color:#15803d;font-weight:700}
+.dev-note{color:#b45309;font-weight:650}
+.dev-foot{margin-top:8px;font-size:12px}
+.dev-detail{margin-top:10px}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
 .kv:first-of-type{border-top:0}
 .kv span:first-child{color:var(--ink-2);font-size:13px}
@@ -1580,7 +1592,7 @@ body.q-fit .job.full .text-edit textarea{flex:1 1 0;min-height:52px;resize:none;
 .qbar-wrap[hidden]{display:none}
 .qbar-wrap .qbar{position:static;max-width:1080px;margin:0 auto;padding:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 body.q-fit .qbar{position:static}
-@media (min-width:1100px){.qbar-wrap{margin-right:44vw}}
+@media (min-width:1100px){.qbar-wrap .qbar{max-width:none}}
 .kpis{display:grid;grid-template-columns:1.25fr 1fr minmax(0,.95fr);gap:6px;background:none;box-shadow:none;border-radius:0;overflow:visible}
 .kp{position:relative;display:flex;align-items:center;gap:8px;min-width:0;min-height:50px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.06);-webkit-tap-highlight-color:transparent;transition:transform var(--t-fast) var(--ease)}
 .kp:active{transform:scale(.97)}
@@ -2160,8 +2172,6 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
     </section>
   </main>
 
-  <!-- Big screens: live map of vans and waiting pickups beside the queue -->
-  <aside class="desk" aria-label="Map of vans and waiting pickups"><div class="desk-map" id="desk-map"></div></aside>
   <!-- Alert banners sit just above the bottom bar, where the right thumb already is -->
   <div class="dock" id="dock">
     <button class="banner banner-sound" type="button" id="sound-banner" data-act="unlock-sound" hidden>
@@ -2278,6 +2288,7 @@ const Keyboard = CAP ? CAP.registerPlugin('Keyboard') : null; // @capacitor/keyb
 
 /* ---------------- State ---------------- */
 const S = {
+  devices: {},     // every phone/computer with the app (dispatch_settings/devices)
   user: null,
   lookup: {},       // saved customers (address_lookup/), the same list Route Planner uses
   pending: {},      // status === 'new'
@@ -2325,6 +2336,16 @@ function loadSettings() {
   return st;
 }
 function saveSettings() { try { localStorage.setItem('ecd_settings', JSON.stringify(S.settings)); } catch (e) { /* ignore */ } }
+// Mute in one tab or window mutes every other open one too: each keeps its own copy of the settings,
+// so without this a second tab on the computer kept ringing after the first was muted (Justin, 2026-12-01)
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'ecd_settings' || !S.settings) return;
+  try {
+    const st = JSON.parse(e.newValue || '{}');
+    ['sound', 'notify'].forEach((k) => { if (typeof st[k] === 'boolean') S.settings[k] = st[k]; });
+  } catch (err) { return; }
+  updateSoundUi(); refreshSettings();
+});
 
 /* ---------------- Utilities ---------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -2808,7 +2829,11 @@ async function registerSw() {
 async function systemNotify(title, body, tag) {
   if (!S.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
   if (document.visibilityState === 'visible') return; // the in-page alert covers it
-  const opts = { body, tag: tag || 'ec-dispatch', renotify: true, requireInteraction: true, vibrate: [300, 150, 300, 150, 300], icon: 'icon-512.png', badge: 'icon-512.png' };
+  // Muted: the computer's or phone's own notification ding stays quiet too (Justin, 2026-12-01).
+  // Browsers refuse silent together with vibrate, so a silent one has no buzz either.
+  const quiet = !S.settings.sound;
+  const opts = { body, tag: tag || 'ec-dispatch', renotify: true, requireInteraction: true, silent: quiet, icon: 'icon-512.png', badge: 'icon-512.png' };
+  if (!quiet) opts.vibrate = [300, 150, 300, 150, 300];
   try {
     const reg = swReg || (await registerSw());
     if (reg) { await reg.showNotification(title, opts); return; }
@@ -3377,8 +3402,9 @@ function startListening() {
   let offTimer = null;
   const onConn = (s) => {
     clearTimeout(offTimer);
+    const was = online;
     online = s.val() === true;
-    if (online) { everOnline = true; liveText(); flushOutbox(); }
+    if (online) { everOnline = true; liveText(); flushOutbox(); if (!was) devBeat(true); }
     else offTimer = setTimeout(liveText, 2000);
   };
   conn.on('value', onConn);
@@ -3410,6 +3436,9 @@ function startListening() {
   listen(db.ref('dispatch_settings/text_edits'), (snap) => onRemoteEdits(snap.val()), () => {});
   // Which phone sends the texts typed on a computer (Settings > Main phone)
   listen(db.ref(MAIN_PATH), (snap) => { S.mainPhone = snap.val() || null; relayWatch(); refreshSettings(); spRelayNote(); }, () => {});
+  // Every phone and computer with the app, and the build each runs (Settings > Devices)
+  listen(db.ref(DEV_PATH), (snap) => { S.devices = snap.val() || {}; devRefresh(); }, () => {});
+  setTimeout(() => devBeat(true), 4000); // signed in (or someone else signed in on this phone): say so
   // Days closed (Settings) and customers asking to delete their account
   listen(db.ref('shop_calendar'), (snap) => { S.calendar = snap.val() || {}; S.calendarError = false; refreshCalendar(); }, () => { S.calendarError = true; refreshSettings(); });
   listen(db.ref('deletion_requests'), (snap) => { S.deletions = snap.val() || {}; S.deletionsError = false; refreshSettings(); }, () => { S.deletionsError = true; refreshSettings(); });
@@ -4087,7 +4116,6 @@ function renderAll() {
   if (S.tab === 'scheduled') renderScheduled();
   if (S.tab === 'done') renderDone();
   if (S.tab === 'today') renderToday();
-  deskRender();
   mtRender();
   fitTextBoxes();
   if (sheetOpen && openDetailId && $('#sheet-body [data-detail]')) {
@@ -4482,7 +4510,7 @@ const relayDev = (() => {
   }
   return id;
 })();
-const relayModel = () => { const m = /Android [^;)]*;\s*([^;)]+?)(?:\s+Build\/[^;)]*)?[;)]/.exec(navigator.userAgent || ''); return (m && m[1].trim() !== 'K' && m[1].trim()) || 'Android phone'; };
+const relayModel = () => devModelName || 'Android phone'; // the same name the Devices list shows
 const amMainPhone = () => !!(CAP && SmsSender && S.mainPhone && S.mainPhone.dev === relayDev);
 const relayReady = () => !CAP && !!(S.mainPhone && S.mainPhone.dev) && !!db && !!S.user;
 const canText = () => !!SmsSender || relayReady();
@@ -5463,21 +5491,7 @@ function boardCopy() {
   toast(ok ? 'Counts copied. Paste them anywhere.' : 'Couldn’t copy on this phone.', ok ? 'ok' : 'error');
 }
 
-/* =========================================================
-   Big screens (tablet or computer): the queue on the left, a live map of vans and waiting pickups on the right
-   ========================================================= */
-const desk = { map: null, vans: {}, pins: {} };
-const deskOn = () => !!(window.matchMedia && matchMedia('(min-width:1100px)').matches) && !$('#view-app').hidden;
-function deskRender() {
-  if (!deskOn() || !mapsUsable()) return;
-  if (!desk.map) {
-    desk.map = new google.maps.Map($('#desk-map'), { center: { lat: 49.8485, lng: -99.9501 }, zoom: 11, disableDefaultUI: true, zoomControl: true, gestureHandling: 'greedy', clickableIcons: false, styles: MAP_STYLE });
-    desk.fitted = false;
-  }
-  vanSpreadWatch(desk.map, deskRender);
-  vanMapDraw(desk, (id) => openDetails(id));
-}
-// Vans and waiting pickups on a map (st = desk or the Map page). Returns how many of each are shown.
+// Vans and waiting pickups on a map (st = the Map page). Returns how many of each are shown.
 function vanMapDraw(st, onPin, onVan) {
   const b = new google.maps.LatLngBounds();
   const live = new Set();
@@ -5867,7 +5881,6 @@ async function showDayRange(from, to) {
   }
   if (tdDay === 'range' && tdRange === R) renderToday();
 }
-if (window.matchMedia) matchMedia('(min-width:1100px)').addEventListener('change', () => { loadMaps(); deskRender(); });
 
 /* =========================================================
    New dispatch: the dispatcher makes a pickup or delivery themselves.
@@ -5938,7 +5951,7 @@ const mapsUsable = () => maps === 'ready';
 function loadMaps() {
   if (maps !== 'idle') return;
   maps = 'loading';
-  window.ecMapsReady = () => { maps = window.google && google.maps && google.maps.places ? 'ready' : 'failed'; ndAttachPlaces(); ndUpdate(); deskRender(); mt.err = false; mtRender(); };
+  window.ecMapsReady = () => { maps = window.google && google.maps && google.maps.places ? 'ready' : 'failed'; ndAttachPlaces(); ndUpdate(); mt.err = false; mtRender(); };
   window.gm_authFailure = () => {
     maps = 'failed';
     ndUpdate();
@@ -7016,7 +7029,6 @@ function drvFit(b) {
 }
 addEventListener('resize', () => { if (popOpen) $$('#nd-pop-list [data-hold-driver]').forEach(drvFit); });
 function spRender() {
-  deskRender();
   spVansSeen();
   if (!popOpen) { if (sp.map && sp.got.vans) spMarkers(spList()); return; }
   const list = spList();
@@ -7835,6 +7847,7 @@ document.addEventListener('submit', async (e) => {
     } else if (await saveContact((ref) => ref.child('drivers').push({ name, phone }))) toast(`${name} added.`, 'ok');
   }
   if (f.dataset.form === 'add-piece') { const v = ins[0].value; if (await addPieceType(v)) { const el = $('#pt-card input[name=one]'); if (el) el.value = ''; } }
+  if (f.dataset.form === 'dev-name') { await devSaveName(f.dataset.id, ins[0].value); return; }
   if (f.dataset.form === 'add-quick') { const v = ins[0].value; ins[0].value = ''; await addQuick(v); }
 });
 
@@ -8176,6 +8189,7 @@ function renderSettings() {
   }[pushState];
   const body = $('#settings-body');
   body.innerHTML = `
+    ${devicesSettings()}
     ${contactsSettings()}
     ${(() => { try { return micSettings(); } catch (e) { return ''; } })()}
     ${pieceTypesSettings()}
@@ -8479,6 +8493,8 @@ document.addEventListener('click', async (e) => {
     case 'teach-mic': openVoiceLearner(); break;
     case 'teach-pieces': openVoiceLearner('piece'); break;
     case 'pt-del': delPieceType(el.dataset.id); break;
+    case 'dev-open': devOpen(el.dataset.id); break;
+    case 'dev-del': devDelete(el.dataset.id); break;
     case 'vl-ptype': voiceLearnPickType(el.dataset.id); break;
     case 'vl-pforget': pieceForget(el.dataset.heard); break;
     case 'vl-close': closeVoiceLearner(); break;
@@ -8657,6 +8673,7 @@ async function liveCheck(force) {
     const c = await caches.open('ecd-live');
     await c.put('live-app.html', new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
     liveWaiting = build;
+    devBeat(true); // Settings > Devices: shows it's downloaded
     liveSwitch();
   } catch (e) { /* no internet: next time */ } finally { liveBusy = false; }
 }
@@ -8697,6 +8714,181 @@ if (CAP || window.__ecdLiveTest) { setTimeout(() => liveCheck(true), 1500); setI
 if (RUN.live) {
   let seen = 0; try { seen = +localStorage.getItem('ecd_live_seen') || 0; } catch (e) { /* ignore */ }
   if (seen !== RUN.build) { try { localStorage.setItem('ecd_live_seen', String(RUN.build)); } catch (e) { /* ignore */ } setTimeout(() => toast(`App updated (build ${RUN.build}).`, 'ok', 4000), 1500); }
+}
+/* ---------- Devices: which build each phone and computer is running ----------
+   Every copy of the app (phone app or web page) writes a small note about itself to
+   dispatch_settings/devices/<this device's id> (staff can already write there, no rule change):
+   who is signed in, the phone's model, which build of the screens it runs, the APK it was installed
+   from, and when it was last seen. It writes when it starts, every 5 minutes, when it comes back to the
+   front and when it has downloaded an update. Firebase marks it "not open" by itself when the app
+   closes or loses the internet. Settings > Devices lists them: green = newest build, red = older.
+   Phones still on an APK from before Nov 24 (no updates without an APK) can't write this. */
+const DEV_PATH = 'dispatch_settings/devices';
+const DEV_ID = (() => {
+  let id = '';
+  try { id = localStorage.getItem('ecd_device_id') || ''; } catch (e) { /* private mode */ }
+  if (!/^d[a-z0-9]{8,20}$/.test(id)) {
+    id = `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    try { localStorage.setItem('ecd_device_id', id); } catch (e) { /* this visit only */ }
+  }
+  return id;
+})();
+const DEV_STARTED = Date.now();
+let devModelName = '', devBeatAt = 0, devNewest = { build: 0, native: 0, web: '', at: 0 };
+// The phone's model from Android ("SM-S918W"), or the browser and computer ("Chrome on Windows")
+function devModelGuess() {
+  const ua = navigator.userAgent || '';
+  const m = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build\/[^;)]*)?\)/);
+  if (m && m[1] && m[1] !== 'K') return m[1].trim();
+  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : '';
+  return os ? `${br} on ${os}` : br;
+}
+devModelName = devModelGuess();
+// Newer Chrome hides the phone model in its normal text; it still tells it when asked
+try {
+  if (/Android/.test(navigator.userAgent) && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+    navigator.userAgentData.getHighEntropyValues(['model']).then((v) => { if (v && v.model) { devModelName = String(v.model).slice(0, 60); devBeat(true); } }).catch(() => {});
+  }
+} catch (e) { /* keep the guess */ }
+
+/* The web page has no build number written in it (only the phone screens do), so it works it out:
+   each publish puts a fingerprint of the page's code in version.json; when this page's own code has the
+   same fingerprint, it is that build. A fingerprint seen before on this computer gives its old number. */
+let webHash = '';
+async function webFingerprint() {
+  if (webHash || CAP || !(window.crypto && crypto.subtle && window.TextEncoder)) return webHash;
+  const s = Array.from(document.scripts).find((x) => !x.src && x.textContent.length > 100000);
+  if (!s) return '';
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s.textContent));
+  webHash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+  return webHash;
+}
+const webKnown = () => { try { return JSON.parse(localStorage.getItem('ecd_web_builds')) || {}; } catch (e) { return {}; } };
+// What the newest published build is (the tiny version.json the phones check)
+async function devNewestCheck(force) {
+  if (!force && Date.now() - devNewest.at < 60000) return devNewest;
+  devNewest.at = Date.now();
+  try {
+    const r = await liveFetch('version.json');
+    if (r.ok) { const v = await r.json(); if (v && v.build) devNewest = { build: +v.build, native: +v.native || 0, web: String(v.web || ''), at: Date.now() }; }
+  } catch (e) { /* no internet: next time */ }
+  if (!CAP) await webBuildCheck();
+  return devNewest;
+}
+// The web page: find its own build, and reload by itself (when nothing is open) once a newer one is out
+async function webBuildCheck() {
+  const h = await webFingerprint().catch(() => '');
+  if (!h) return;
+  const known = webKnown();
+  if (devNewest.web && devNewest.web === h) {
+    known[h] = devNewest.build;
+    try { localStorage.setItem('ecd_web_builds', JSON.stringify(Object.fromEntries(Object.entries(known).slice(-20)))); } catch (e) { /* ignore */ }
+  }
+  const was = RUN.build;
+  if (known[h]) RUN.build = known[h];
+  RUN.webOld = !!(devNewest.web && devNewest.web !== h);
+  if (was !== RUN.build) { devBeat(true); refreshSettings(); }
+  // Newer code is out: reload when idle, only once for each new version (in case the server still has the old page)
+  if (RUN.webOld && location.protocol === 'https:') {
+    let tried = ''; try { tried = sessionStorage.getItem('ecd_web_reload') || ''; } catch (e) { /* ignore */ }
+    if (tried !== devNewest.web) {
+      try { sessionStorage.setItem('ecd_web_reload', devNewest.web); } catch (e) { /* ignore */ }
+      liveWaiting = devNewest.build;
+      liveSwitch();
+    }
+  }
+}
+if (!CAP) { setTimeout(() => devNewestCheck(true), 2500); setInterval(() => devNewestCheck(true), 5 * 60000); }
+
+// This device's note. force: write now even if one went out in the last minute
+function devBeat(force) {
+  if (!db || !S.user || !online) return;
+  if (!force && Date.now() - devBeatAt < 60000) return;
+  devBeatAt = Date.now();
+  const ref = db.ref(`${DEV_PATH}/${DEV_ID}`);
+  try { if (ref.onDisconnect) ref.onDisconnect().update({ online: false, seen: TS }); } catch (e) { /* the 5-minute notes still show when it was last seen */ }
+  ref.update({
+    user: meName(), uid: S.user.uid, kind: CAP ? 'app' : 'web', model: devModelName || '',
+    build: RUN.build || 0, live: !!RUN.live, apk: CAP ? (window.__ecdBuilt || 0) : 0, native: CAP ? (window.__ecdNative || 0) : 0,
+    ready: liveWaiting || 0, web_old: !!RUN.webOld, host: CAP ? '' : String(location.host || location.protocol).slice(0, 60),
+    started: DEV_STARTED, seen: TS, online: true
+  }).catch(() => { /* next time */ });
+}
+setInterval(() => devBeat(true), 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) devBeat(); });
+
+// Settings > Devices
+const devNick = (d) => String((d && d.label) || '').trim() || (d && d.model) || 'Device';
+function devState(d) {
+  const all = Object.values(S.devices || {});
+  const newest = devNewest.build || Math.max(0, ...all.map((x) => +x.build || 0));
+  const b = +d.build || 0;
+  const open = d.online === true && Date.now() + serverOffset - (+d.seen || 0) < 11 * 60000;
+  let cls = 'old', word = 'Old build';
+  if (!b && d.kind === 'web') { cls = d.web_old ? 'old' : 'unk'; word = d.web_old ? 'Old page' : 'Build not known yet'; }
+  else if (!b) { cls = 'unk'; word = 'Build not known'; }
+  else if (b >= newest) { cls = 'ok'; word = 'Newest'; }
+  const notes = [];
+  if (cls !== 'ok' && d.ready && d.ready >= newest) notes.push(`${d.ready} downloaded, switches when idle`);
+  if (d.kind === 'app' && devNewest.native && +d.native && +d.native < devNewest.native) notes.push('needs a new APK to update');
+  if (cls === 'old' && d.kind === 'web') notes.push('refresh the page');
+  return { cls, word, open, newest, notes };
+}
+const devSeen = (d) => (+d.seen ? ago(+d.seen - serverOffset) : 'never');
+function devicesSettings() {
+  const rows = Object.entries(S.devices || {}).filter(([, d]) => d && typeof d === 'object')
+    .map(([id, d]) => [id, d, devState(d)])
+    .sort((a, b) => (b[2].open - a[2].open) || ((+b[1].seen || 0) - (+a[1].seen || 0)));
+  const newest = rows.length ? rows[0][2].newest : devNewest.build;
+  const list = rows.map(([id, d, s]) => `<button type="button" class="dev-row ${s.cls}" data-act="dev-open" data-id="${esc(id)}">
+      <i class="dev-dot" aria-hidden="true"></i>
+      <span class="grow"><b>${esc(devNick(d))}${id === DEV_ID ? ' <em>this one</em>' : ''}</b>
+        <small>${esc(staffName(d.user))} · ${d.kind === 'web' ? 'Web page' : 'Phone app'} · ${s.open ? '<span class="dev-on">Open now</span>' : `Seen ${esc(devSeen(d))}`}${s.notes.length ? `<br><span class="dev-note">${esc(s.notes.join(' · '))}</span>` : ''}</small></span>
+      <span class="dev-build"><b>${d.build ? esc(d.build) : '?'}</b><small>${esc(s.word)}</small></span>
+    </button>`).join('');
+  return `<section class="card" id="dev-card">
+      <h2>${icon('check')}Devices${rows.length ? `<em>${rows.length}</em>` : ''}</h2>
+      <p class="card-note">Which build each phone and computer runs.${newest ? ` Newest build: <b>${esc(newest)}</b>.` : ''} Green = newest, red = older. Tap one to name it.</p>
+      ${list || '<p class="card-note">No devices yet. Each one shows up here once it opens the app.</p>'}
+      <p class="card-note dev-foot">Phones on an app installed before Nov 24 can’t show here. Install the newest APK on those.</p>
+    </section>`;
+}
+function devRefresh() { const card = $('#dev-card'); if (card) card.outerHTML = devicesSettings(); }
+setInterval(() => { if (!document.hidden) devRefresh(); }, 30000); // "Seen 3 min ago" keeps counting
+function devOpen(id) {
+  const d = (S.devices || {})[id];
+  if (!d) return;
+  const s = devState(d);
+  const kv = (k, v) => (v || v === 0 ? `<div class="kv"><span>${k}</span><span>${esc(v)}</span></div>` : '');
+  openSheet('Device', `<form class="add-row one" data-form="dev-name" data-id="${esc(id)}"><input name="label" maxlength="40" value="${esc(String(d.label || ''))}" placeholder="${esc(d.model || 'Name')}" aria-label="Device name" autocomplete="off" enterkeyhint="done"><button class="btn btn-secondary" type="submit">Save</button></form>
+    <p class="card-note">Give it a name you know, like Gil’s phone or Office computer.</p>
+    <div class="dev-detail">
+      ${kv('Build it runs', d.build ? `${d.build} · ${s.word}` : s.word)}
+      ${kv('Newest build', s.newest || '')}
+      ${d.ready ? kv('Downloaded', `${d.ready} (switches when the app is idle)`) : ''}
+      ${kv('Signed in as', d.user)}
+      ${kv('Kind', d.kind === 'web' ? `Web page${d.host ? ` (${d.host})` : ''}` : 'Phone app')}
+      ${kv('Model', d.model)}
+      ${d.kind === 'app' ? kv('APK installed', d.apk ? `build ${d.apk}` : '') : ''}
+      ${kv('Last seen', s.open ? 'Open now' : devSeen(d))}
+      ${kv('App opened', +d.started ? fmtDateTime(+d.started) : '')}
+    </div>
+    <button class="btn btn-danger block" type="button" data-act="dev-del" data-id="${esc(id)}" style="margin-top:12px">${icon('trash', 'sm')}Remove from the list</button>
+    <p class="card-note">Comes back by itself if it opens the app again.</p>`);
+}
+async function devSaveName(id, label) {
+  if (!db || !S.user || !/^d[a-z0-9]{8,20}$/.test(id)) return;
+  try { await db.ref(`${DEV_PATH}/${id}/label`).set(String(label || '').trim().slice(0, 40) || null); toast('Name saved', 'ok'); closeSheet(); }
+  catch (err) { toast(`Couldn’t save: ${friendlyError(err)}`, 'error', 9000); }
+}
+function devDelete(id) {
+  const d = (S.devices || {})[id];
+  if (!d || !db || !S.user || !/^d[a-z0-9]{8,20}$/.test(id)) return;
+  closeSheet();
+  db.ref(`${DEV_PATH}/${id}`).remove()
+    .then(() => toast(`${devNick(d)} removed`, 'info', 6000, { label: 'Undo', run: () => db.ref(`${DEV_PATH}/${id}`).set(d).catch(() => {}) }))
+    .catch((err) => toast(`Couldn’t remove it: ${friendlyError(err)}`, 'error', 9000));
 }
 /* =========================================================
    MIC: say a dispatch, or say words into a box
