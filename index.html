@@ -57,7 +57,7 @@
 /* ---------- Base ---------- */
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.4 var(--font);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;min-height:100vh;font-variant-numeric:tabular-nums}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-weight:400;font-size:15px;line-height:1.4;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;min-height:100vh;font-variant-numeric:tabular-nums}
 body.no-scroll{overflow:hidden}
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -2363,6 +2363,81 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (n, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+/* ---------- Text size (Settings > Text size) ----------
+   Android's own Font size setting makes every word in the app bigger (the phone's web screen follows it),
+   so on a phone with big text the words outgrow their boxes and the screens don't line up. The app measures
+   how much bigger the phone makes text and undoes it, so Normal looks the same on every phone.
+   Each phone can still pick its own size on top: Smaller, Normal, Bigger or Biggest. Saved on this phone only.
+   How: every font size in the app's styles is in px; each one is set to (its size x the size picked / the
+   phone's own text size). The 10em probe below has its own 10px size, so it always shows the phone's real setting. */
+const TS_STEPS = [[90, 'Smaller'], [100, 'Normal'], [110, 'Bigger'], [120, 'Biggest']];
+const TS_KEY = 'ecd_text_size';
+let tsPhone = 1, tsK = 1;
+const tsOrig = new WeakMap(); // each style rule -> its own font size in px (0 = has none)
+function tsWanted() {
+  let v = 100;
+  try { v = +localStorage.getItem(TS_KEY) || 100; } catch (e) { /* private mode: Normal */ }
+  return TS_STEPS.some(([s]) => s === v) ? v : 100;
+}
+// How much bigger the phone draws text than it should (1 = not at all, 1.3 = Android font size 130%)
+let tsProbe = null;
+function tsMeasure() {
+  if (window.__ecdTsPhone) return window.__ecdTsPhone; // tests: pretend the phone has big text
+  if (!document.body) return 1;
+  if (!tsProbe) {
+    tsProbe = document.createElement('div');
+    tsProbe.setAttribute('aria-hidden', 'true');
+    tsProbe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:-9999px;top:0;font-size:10px;width:10em;height:1px;padding:0;border:0;margin:0';
+    document.body.appendChild(tsProbe);
+  }
+  const s = Math.round(tsProbe.getBoundingClientRect().width) / 100;
+  return s >= 0.5 && s <= 3 ? s : 1;
+}
+function tsRules(list, k) {
+  for (const r of Array.from(list || [])) {
+    const st = r.style;
+    if (st) {
+      let o = tsOrig.get(st);
+      if (o === undefined) { const v = st.getPropertyValue('font-size').trim(); o = /^\d+(\.\d+)?px$/.test(v) ? parseFloat(v) : 0; tsOrig.set(st, o); }
+      if (o) {
+        const val = `${Math.round(o * k * 100) / 100}px`;
+        if (st.getPropertyValue('font-size') !== val) st.setProperty('font-size', val, st.getPropertyPriority('font-size'));
+      }
+    }
+    if (r.cssRules) tsRules(r.cssRules, k);
+  }
+}
+function tsApply() {
+  tsPhone = tsMeasure();
+  const k = Math.min(1.8, Math.max(0.4, tsWanted() / 100 / tsPhone));
+  if (Math.abs(k - 1) < 0.005 && tsK === 1) return; // Normal on a normal phone: nothing to change
+  tsK = k;
+  for (const sh of Array.from(document.styleSheets)) {
+    let rules = null;
+    try { rules = sh.cssRules; } catch (e) { continue; } // a font sheet from another site can't be read (or changed)
+    tsRules(rules, k);
+  }
+}
+function tsSet(v) {
+  try { localStorage.setItem(TS_KEY, String(v)); } catch (e) { /* this visit only */ }
+  tsApply();
+  try { devBeat(true); } catch (e) { /* not signed in yet */ }
+}
+tsApply();
+// Styles added later (Google Maps adds its own) get the same fix; so does a change to the phone's setting
+let tsLater = 0;
+const tsSoon = () => { clearTimeout(tsLater); tsLater = setTimeout(tsApply, 120); };
+try { new MutationObserver(tsSoon).observe(document.head, { childList: true }); } catch (e) { /* old phone: the app's own styles are still fixed */ }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tsSoon(); });
+addEventListener('resize', tsSoon);
+function textSizeSettings() {
+  const want = tsWanted(), ph = Math.round(tsPhone * 100);
+  return `<section class="card" id="ts-card">
+      <h2>${icon('edit')}Text size</h2>
+      <p class="card-note">For this ${CAP ? 'phone' : 'computer'} only. Normal looks the same on every phone.${ph !== 100 ? ` This ${CAP ? 'phone' : 'screen'}’s own text size is set to <b>${ph}%</b>. The app doesn’t follow it, so everything still lines up.` : ''}</p>
+      <div class="seg" role="radiogroup" aria-label="Text size">${TS_STEPS.map(([v, l]) => `<label><input type="radio" name="ts-size" value="${v}"${want === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    </section>`;
+}
 const pad = (n) => String(n).padStart(2, '0');
 const localDateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseLocalDate = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
@@ -8245,6 +8320,7 @@ function renderSettings() {
   const body = $('#settings-body');
   body.innerHTML = `
     ${devicesSettings()}
+    ${textSizeSettings()}
     ${contactsSettings()}
     ${(() => { try { return micSettings(); } catch (e) { return ''; } })()}
     ${pieceTypesSettings()}
@@ -8293,6 +8369,7 @@ function renderSettings() {
       <div class="kv"><span>App build</span><span>${esc(RUN.build || '?')}</span></div>
       <button class="btn btn-danger block" type="button" data-act="signout-ask">Sign out</button>
     </section>`;
+  $$('input[name=ts-size]', body).forEach((x) => x.addEventListener('change', () => { if (x.checked) tsSet(+x.value); }));
   $$('input[name=map-type]', body).forEach((x) => x.addEventListener('change', () => { S.settings.mapType = x.value; saveSettings(); if (sp.map) spStyleMap(); }));
   const tr = $('[data-map-traffic]', body);
   if (tr) tr.addEventListener('change', () => { S.settings.mapTraffic = tr.checked; saveSettings(); if (sp.map) spStyleMap(); });
@@ -8866,7 +8943,7 @@ function devBeat(force) {
   ref.update({
     user: meName(), uid: S.user.uid, kind: CAP ? 'app' : 'web', model: devModelName || '',
     build: RUN.build || 0, live: !!RUN.live, apk: CAP ? (window.__ecdBuilt || 0) : 0, native: CAP ? (window.__ecdNative || 0) : 0,
-    ready: liveWaiting || 0, web_old: !!RUN.webOld, host: CAP ? '' : String(location.host || location.protocol).slice(0, 60),
+    ready: liveWaiting || 0, web_old: !!RUN.webOld, text: Math.round(tsPhone * 100), text_app: tsWanted(), width: Math.round(innerWidth), host: CAP ? '' : String(location.host || location.protocol).slice(0, 60),
     started: DEV_STARTED, seen: TS, online: true
   }).catch(() => { /* next time */ });
 }
@@ -8925,6 +9002,8 @@ function devOpen(id) {
       ${kv('Signed in as', d.user)}
       ${kv('Kind', d.kind === 'web' ? `Web page${d.host ? ` (${d.host})` : ''}` : 'Phone app')}
       ${kv('Model', d.model)}
+      ${+d.text ? kv('Text size', `App: ${(TS_STEPS.find(([v]) => v === +d.text_app) || [0, 'Normal'])[1]} · phone set to ${d.text}%`) : ''}
+      ${+d.width ? kv('Screen width', `${d.width} px`) : ''}
       ${d.kind === 'app' ? kv('APK installed', d.apk ? `build ${d.apk}` : '') : ''}
       ${kv('Last seen', s.open ? 'Open now' : devSeen(d))}
       ${kv('App opened', +d.started ? fmtDateTime(+d.started) : '')}
