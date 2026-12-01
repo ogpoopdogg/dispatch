@@ -1631,6 +1631,25 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
+    // Text size: a phone with big Android text (130%) looks like a normal phone on Normal; Bigger is 10% up from there
+    {
+      const tz = await open(browser, base, { user: STAFF, data: DATA }, () => { window.__ecdTsPhone = 1.3; });
+      const pg = tz.page;
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      const bodyPx = () => pg.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
+      assert.ok(Math.abs(await bodyPx() - 15 / 1.3) < 0.02, 'the phone\'s 130% is undone, so on screen it draws 15px');
+      await pg.click('#set-btn');
+      await pg.waitForSelector('#ts-card input[value="100"]:checked');
+      assert.match(await pg.textContent('#ts-card'), /130%/, 'says the phone\'s own text size');
+      await pg.click('#ts-card label:has-text("Bigger")');
+      await pg.waitForFunction(() => Math.abs(parseFloat(getComputedStyle(document.body).fontSize) - 15 * 1.1 / 1.3) < 0.02);
+      assert.strictEqual(await pg.evaluate(() => localStorage.getItem('ecd_text_size')), '110', 'saved on this phone');
+      await pg.click('#ts-card label:has-text("Normal")');
+      await pg.waitForFunction(() => Math.abs(parseFloat(getComputedStyle(document.body).fontSize) - 15 / 1.3) < 0.02);
+      await pg.waitForFunction(() => { const d = window.__fakeDb.get(`dispatch_settings/devices/${DEV_ID}`); return d && d.text === 130 && d.text_app === 100 && d.width > 0; });
+      assert.deepStrictEqual(tz.errors, []);
+      await pg.close();
+    }
     // A text from a computer page that was closed before the main phone answered: warned about next time
     {
       const data = JSON.parse(JSON.stringify(DATA));
