@@ -1650,6 +1650,34 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(tz.errors, []);
       await pg.close();
     }
+    // Install app (web only): steps when the browser has no prompt; with one, the button opens it; gone once installed
+    {
+      const ia = await open(browser, base, { user: STAFF, data: DATA });
+      const pg = ia.page;
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      assert.ok(await pg.evaluate(() => !!document.querySelector('link[rel=manifest]')), 'page links the install file');
+      await pg.click('#set-btn');
+      await pg.waitForSelector('#ins-card #ins-steps');
+      assert.match(await pg.textContent('#ins-steps'), /Chrome/, 'Chrome steps shown before the browser offers a prompt');
+      await pg.evaluate(() => {
+        const e = new Event('beforeinstallprompt', { cancelable: true });
+        e.prompt = () => { window.__prompted = true; return Promise.resolve(); };
+        e.userChoice = Promise.resolve({ outcome: 'accepted' });
+        dispatchEvent(e);
+      });
+      await pg.waitForSelector('#ins-card:not(:has(#ins-steps))');
+      await pg.click('#ins-btn');
+      await pg.waitForFunction(() => window.__prompted === true);
+      await pg.waitForSelector('#ins-card #ins-steps'); // the prompt is used up: steps again
+      assert.deepStrictEqual(ia.errors, []);
+      await pg.close();
+      const inst = await open(browser, base, { user: STAFF, data: DATA }, () => { const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (/display-mode: standalone/.test(q) ? { matches: true, addEventListener() {}, removeEventListener() {} } : mm(q)); });
+      await inst.page.waitForSelector('#view-app:not([hidden]) .qrow');
+      await inst.page.click('#set-btn');
+      await inst.page.waitForSelector('#ts-card');
+      assert.strictEqual(await inst.page.$('#ins-card'), null, 'no Install app card inside the installed app');
+      await inst.page.close();
+    }
     // A text from a computer page that was closed before the main phone answered: warned about next time
     {
       const data = JSON.parse(JSON.stringify(DATA));

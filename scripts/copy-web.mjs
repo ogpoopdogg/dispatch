@@ -41,6 +41,8 @@ let html = readFileSync('index.html', 'utf8');
   if (!m || m[1].length < 100000) throw new Error('index.html: the main script was not found for the fingerprint');
   writeFileSync(`${OUT}/web-hash.txt`, createHash('sha256').update(m[1], 'utf8').digest('hex').slice(0, 16));
 }
+// The phone app is already installed: the computer's install files (Settings > Install app) aren't needed there
+html = swap(html, '<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-192.png">\n', '');
 html = swap(html, '<!-- capacitor runtime -->', '<script src="capacitor.js"></script>');
 html = swap(html, 'https://www.gstatic.com/firebasejs/12.19.0/', 'vendor/');
 html = html.replace(/<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>\n?/g, '');
