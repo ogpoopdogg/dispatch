@@ -1631,6 +1631,46 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
+    // Alert sound (APK native 3): lists the phone's sounds, tap = hear it and use it, the open app plays it too
+    {
+      const fakeSnd = () => {
+        const log = window.__sndLog = [];
+        let cur = { uri: '', title: '' };
+        const snd = {
+          get: async () => cur,
+          list: async () => ({ sounds: [{ uri: 'android.resource://app/1', title: 'E&C Dispatch alarm', kind: 'app' }, { uri: 'content://media/internal/audio/media/5', title: 'Chime', kind: 'notification' }, { uri: 'content://media/internal/audio/media/9', title: 'Bell tower', kind: 'alarm' }, { uri: 'content://media/internal/audio/media/12', title: 'Over the horizon', kind: 'ringtone' }] }),
+          set: async (o) => { log.push(['set', o.uri]); cur = { uri: o.uri, title: o.uri ? o.title : '' }; return cur; },
+          play: async (o) => { log.push(['play', o.uri]); },
+          stop: async () => { log.push(['stop']); }
+        };
+        const none = new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : async () => ({})) });
+        window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: (n) => n === 'AlertSound', registerPlugin: (n) => (n === 'AlertSound' ? snd : none), getPlatform: () => 'android' };
+      };
+      const as = await open(browser, base, { user: STAFF, data: DATA }, fakeSnd);
+      const pg = as.page;
+      await pg.waitForFunction(() => S.user);
+      await pg.evaluate(() => switchTab('settings'));
+      await pg.waitForSelector('#snd-name');
+      assert.strictEqual(await pg.textContent('#snd-name'), 'E&C Dispatch alarm', 'starts on the app\'s own alarm');
+      await pg.click('[data-act="pick-sound"]');
+      await pg.waitForSelector('#snd-list .snd-row');
+      assert.strictEqual(await pg.locator('#snd-list .snd-row').count(), 4, 'every sound the phone has');
+      assert.match(await pg.textContent('#snd-list'), /Notification sounds.*Alarm sounds.*Ringtones/s);
+      await pg.click('#snd-list .snd-row:has-text("Bell tower")');
+      await pg.waitForSelector('#snd-list .snd-row.on:has-text("Bell tower")');
+      await pg.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+      await shot(pg, 'alert-sound');
+      await pg.fill('#snd-q', 'hor');
+      assert.strictEqual(await pg.locator('#snd-list .snd-row').count(), 1, 'search finds a sound by name');
+      await pg.evaluate(() => closeSheet());
+      await pg.waitForFunction(() => __sndLog.some((x) => x[0] === 'stop'));
+      assert.strictEqual(await pg.textContent('#snd-name'), 'Bell tower');
+      await pg.evaluate(() => { __sndLog.length = 0; playChime('new'); });
+      assert.deepStrictEqual(await pg.evaluate(() => __sndLog), [['play', 'content://media/internal/audio/media/9']], 'the open app plays the picked sound for a new request');
+      assert.deepStrictEqual(await pg.evaluate(() => __sndLog.filter((x) => x[0] === 'set')), []);
+      assert.deepStrictEqual(as.errors, []);
+      await pg.close();
+    }
     // Text size: a phone with big Android text (130%) looks like a normal phone on Normal; Bigger is 10% up from there
     {
       const tz = await open(browser, base, { user: STAFF, data: DATA }, () => { window.__ecdTsPhone = 1.3; });
