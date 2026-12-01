@@ -1139,6 +1139,7 @@ body:not(.voice-on) [data-nd] input:not([type=number]):focus,body:not(.voice-on)
 .sp-head b{font-stretch:85%;font-size:19px;font-weight:800;white-space:nowrap}
 .sp-relay{min-width:0;font-size:11.5px;font-weight:700;color:var(--ok);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
 .sp-relay.warn{color:var(--danger)}
+.pt-long{color:var(--danger);font-weight:650}
 .main-phone-now{font-size:12.5px;font-weight:650;margin:2px 0 6px}
 .main-phone-now.ok{color:var(--ok)}
 .main-phone-now.warn{color:var(--danger)}
@@ -4335,6 +4336,8 @@ async function commitNew(e) {
 }
 // The phone didn't say whether the text went: it's kept as sent, so it isn't sent twice by mistake
 function smsUnsure(refNo, d, inMessages) {
+  // A computer has no Messages app: the text went through the main phone, so look there (bug sweep 2026-12-01)
+  if (!CAP) { toast(`The main phone didn\u2019t confirm the text${refNo ? ` for #${refNo}` : ''} to ${d.name}. It\u2019s kept as sent. Check Messages on the main phone. Only if it isn\u2019t there, send it again.`, 'error', 20000); return; }
   toast(`The phone didn\u2019t confirm the text${refNo ? ` for #${refNo}` : ''} to ${d.name}. It\u2019s kept as sent. Check Messages, and only if it isn\u2019t there tap Open in Messages.`, 'error', 20000, { label: 'Open in Messages', run: inMessages });
 }
 // The text didn't go: quietly put it back in the queue
@@ -4521,6 +4524,9 @@ const mainPhoneAwake = (m) => !!(m && m.seen && Date.now() + serverOffset - m.se
 // Sends a text: straight from this phone, or (on a computer) through the main phone
 function textOut(to, body, info) { return SmsSender ? smsSend(to, body) : relaySend(to, body, info || {}); }
 // A computer with no main phone set: say so; the old way (a new text in Messages) is one tap away
+// A computer can't open Messages (an sms: link does nothing there, but the job was still marked sent):
+// when the main phone didn't send it, the toast offers to send it through the main phone again instead
+const sendAgain = (run) => ({ label: 'Send again', run });
 function noMainPhone(old) {
   toast('This computer can’t text, and no main phone is set. On the phone you text from, open Settings and turn on Main phone.', 'error', 15000, { label: 'Text it myself', run: old });
 }
@@ -4664,11 +4670,11 @@ async function sendToDriver(id, did) {
     if (err && err.unsure) { smsUnsure(r.ref_no, d, inMessages); return; }
     await backToQueue(id, r);
     // Backup: the phone's Messages app with the text typed in; it's dispatched once that opens
-    toast(`#${r.ref_no} wasn\u2019t sent to ${d.name}, so it\u2019s back in the queue. ${(err && err.message) || ''}`, 'error', 15000, { label: 'Open in Messages', run: () => {
+    toast(`#${r.ref_no} wasn\u2019t sent to ${d.name}, so it\u2019s back in the queue. ${(err && err.message) || ''}`, 'error', 15000, CAP ? { label: 'Open in Messages', run: () => {
       const again = S.pending[id];
       inMessages();
       if (again) markRequestDispatched(id, again, d.name, ' Don\u2019t send the text in Messages.');
-    } });
+    } } : sendAgain(() => { if (S.pending[id]) sendToDriver(id, did); }));
   } finally { sendingIds.delete(id); done(); }
 }
 // Big green check for about a second, so it's obvious the dispatch worked
@@ -4713,7 +4719,7 @@ async function resendTo(id, did) {
   try { await textOut(cleanPhone(d.phone), text, { driver: d.name, ref: r.ref_no, rid: id }); showSent(`Sent to ${d.name}`); note(); }
   catch (err) {
     if (err && err.unsure) { note(); smsUnsure(r.ref_no, d, inMessages); return; }
-    toast(`#${r.ref_no} wasn\u2019t sent to ${d.name}. ${(err && err.message) || ''}`, 'error', 15000, { label: 'Open in Messages', run: () => { inMessages(); note(); } });
+    toast(`#${r.ref_no} wasn\u2019t sent to ${d.name}. ${(err && err.message) || ''}`, 'error', 15000, CAP ? { label: 'Open in Messages', run: () => { inMessages(); note(); } } : sendAgain(() => resendTo(id, did)));
   }
   finally { done(); }
 }
@@ -5924,6 +5930,7 @@ function singularWord(w) {
   const tries = [w.replace(/ies$/, 'y'), w.replace(/es$/, ''), w.replace(/s$/, '')];
   return tries.find((x) => x !== w && x && pluralWord(x) === w) || w;
 }
+const PIECE_KEY_MAX = 18; // "c_" + 18 = the 20 letters requests/<id>/items/<n>/type allows
 const pieceKey = (one) => vNorm(one).replace(/ /g, '-');
 function rebuildItemTypes() {
   const mine = Object.keys(pieceTypes || {}).map((k) => {
@@ -7428,11 +7435,11 @@ async function ndSendDriver(did) {
     const kept = job && job.queued && outbox.includes(job.queued);
     if (kept) { job.queued.status = 'new'; saveOutbox(); flushOutbox(); }
     else if (job) await backToQueue(job.id, null);
-    toast(`${job && job.ref_no ? `#${job.ref_no} ` : 'The job '}wasn’t sent to ${d.name}${job ? ', so it’s in the queue' : ''}. ${(err && err.message) || ''}`, 'error', 15000, { label: 'Open in Messages', run: () => {
+    toast(`${job && job.ref_no ? `#${job.ref_no} ` : 'The job '}wasn’t sent to ${d.name}${job ? ', so it’s in the queue' : ''}. ${(err && err.message) || ''}`, 'error', 15000, CAP ? { label: 'Open in Messages', run: () => {
       inMessages();
       const again = job && S.pending[job.id];
       if (again) markRequestDispatched(job.id, again, d.name, ' Don\u2019t send the text in Messages.');
-    } });
+    } } : sendAgain(() => { if (job && S.pending[job.id]) sendToDriver(job.id, did); }));
   } finally { done(); }
 }
 // Save to queue, or schedule it for a later day
@@ -7793,11 +7800,14 @@ function pieceTypesSettings() {
     ? `<span class="vl-chip pt-mine">${esc(t.label)}<button type="button" data-act="pt-del" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.label)}">✕</button></span>`
     : `<span class="vl-chip pt-base">${esc(t.label)}</span>`).join('');
   const n = ITEM_TYPES.filter((t) => t.custom).length;
+  // Added before the length limit: customers can't send a request with these, so say which ones
+  const long = ITEM_TYPES.filter((t) => t.custom && t.id.length > PIECE_KEY_MAX + 2).map((t) => t.label);
   return `<section class="card" id="pt-card">
       <h2>${icon('box')}Piece types${n ? `<em>${n}</em>` : ''}</h2>
       <p class="card-note">The kinds you pick on a New dispatch. Add your own, like bag. Shared with every dispatcher.</p>
       <div class="vl-chips">${chips}</div>
-      <form class="add-row one" data-form="add-piece"><input name="one" maxlength="30" placeholder="New type, e.g. bag" aria-label="New piece type" autocomplete="off" autocapitalize="none" enterkeyhint="done"><button class="btn btn-secondary" type="submit">${icon('plus', 'sm')}Add</button></form>
+      ${long.length ? `<p class="card-note pt-long">Too long for Request Pickup: ${esc(long.join(', '))}. A customer who picks it can\u2019t send the request. Remove it and add a shorter name.</p>` : ''}
+      <form class="add-row one" data-form="add-piece"><input name="one" maxlength="20" placeholder="New type, e.g. bag" aria-label="New piece type" autocomplete="off" autocapitalize="none" enterkeyhint="done"><button class="btn btn-secondary" type="submit">${icon('plus', 'sm')}Add</button></form>
       ${voiceCan() ? `<button class="btn btn-secondary block" type="button" data-act="teach-pieces" style="margin-top:8px">${icon('mic', 'sm')}Teach the mic piece types</button>` : ''}
     </section>`;
 }
@@ -7825,7 +7835,9 @@ async function addPieceType(raw) {
   const one = singularWord(String(raw || '').replace(/\s+/g, ' ').trim().toLowerCase()); // "bags" -> "bag"
   const key = pieceKey(one);
   if (!key) { toast('Type a piece type first, like bag.', 'info'); return false; }
-  if (key.length > 30) { toast('That’s too long. Keep it short, like bag.', 'info'); return false; }
+  // Request Pickup saves the kind as "c_<key>" and the database takes 20 letters at most there, so a longer
+  // one would make every customer request with it fail to send (bug sweep 2026-12-01)
+  if (key.length > PIECE_KEY_MAX) { toast(`That’s too long (${PIECE_KEY_MAX} letters at most). Keep it short, like bag.`, 'info'); return false; }
   const many = pluralWord(one);
   const have = ITEM_TYPES.find((t) => vNorm(t.one) === vNorm(one) || vNorm(t.many) === vNorm(one) || vNorm(t.many) === vNorm(many));
   if (have) { toast(`${have.label} is already in the list.`, 'info'); return false; }
