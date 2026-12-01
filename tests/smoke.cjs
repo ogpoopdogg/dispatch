@@ -59,9 +59,15 @@ async function open(browser, base, fake, init) {
   // Playwright uses the route added last, so the general one goes first
   await page.route(/cloudfunctions\.net/, (r) => r.fulfill({ status: 204, body: '' }));
   await page.route(/cloudfunctions\.net\/alertCheck/, (r) => r.fulfill({ contentType: 'application/json', body: '{"phones":2,"people":2}' }));
+  // The newest published build (the live branch's version.json), with this page's code fingerprint, so the web page knows it is build 338
+  await page.route(/api\.github\.com|raw\.githubusercontent\.com/, (r) => (/version\.json/.test(r.request().url())
+    ? r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ build: 338, native: 2, web: WEB_HASH }) })
+    : r.abort()));
   await page.goto(`${base}/index.html`);
   return { page, errors };
 }
+// Same fingerprint scripts/copy-web.mjs publishes (the big inline script of index.html)
+const WEB_HASH = require('crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1], 'utf8').digest('hex').slice(0, 16);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `dispatch-${name}.png`) }); };
 
 (async () => {
@@ -784,6 +790,23 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.ok(await page.isVisible('[data-act=edit-quick]'), 'quick replies in Settings');
     assert.ok(await page.isVisible('[data-nd-def=type]'), 'Settings picks how a new dispatch starts');
     await shot(page, 'settings');
+    // Devices: this browser wrote its note and shows in the list; it can be named
+    {
+      await page.waitForFunction(() => { const d = window.__fakeDb.get('dispatch_settings/devices') || {}; return Object.values(d).some((x) => x.kind === 'web' && x.online === true && x.seen > 0); });
+      await page.waitForSelector('#dev-card .dev-row');
+      await page.waitForFunction(() => { const d = window.__fakeDb.get(`dispatch_settings/devices/${DEV_ID}`); return d && d.build === 338 && !d.web_old; }, null, { timeout: 15000 });
+      assert.match(await page.textContent('#dev-card'), /this one/, 'this device is marked');
+      const id = await page.evaluate(() => DEV_ID);
+      await page.click(`.dev-row[data-id="${id}"]`);
+      await page.fill('form[data-form=dev-name] input', 'Office computer');
+      await page.click('form[data-form=dev-name] button');
+      await page.waitForFunction((i) => (window.__fakeDb.get(`dispatch_settings/devices/${i}`) || {}).label === 'Office computer', id);
+      await page.waitForFunction(() => /Office computer/.test(document.getElementById('dev-card').textContent));
+      // Another phone on an older build shows red, the newest green
+      await page.evaluate(() => { window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz1', { user: 'gil', kind: 'app', model: 'SM-A536W', build: 300, seen: Date.now() - 3 * 3600000, online: false, ready: 0, native: 2 }); window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz2', { user: 'justin', kind: 'app', model: 'Pixel 8', build: 338, seen: Date.now(), online: true, native: 2 }); });
+      await page.waitForFunction(() => document.querySelector('.dev-row.old[data-id=dzzzzzzzz1]') && document.querySelector('.dev-row.ok[data-id=dzzzzzzzz2]'));
+      await shot(page, 'settings-devices');
+    }
     // Days closed: a weekday is closed with a reason; a holiday can be opened; both go back to normal
     {
       await page.waitForSelector('#cal-box');
@@ -1400,6 +1423,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     // Customers page: hold a company, make someone admin; Reports: a month table and CSV
     {
       const data = JSON.parse(JSON.stringify(DATA));
+      data.requests.r1.created_at = Date.now(); // in this month even just after midnight on the 1st (it was 25 min ago)
       data.companies.c2.members = { u2: { role: 'owner', name: 'Pat', email: 'pat@prairie.ca', joined_at: now - 9e6 }, u3: { role: 'member', name: 'Lee', email: 'lee@prairie.ca', joined_at: now - 1e6 } };
       const p7 = await open(browser, base, { user: STAFF, data });
       const pg = p7.page;

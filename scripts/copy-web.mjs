@@ -4,6 +4,7 @@
 // and adds the Capacitor runtime so the page can reach native plugins.
 // Firebase and the Archivo font are packed into the app too, so it starts without
 // waiting on the internet. The root index.html stays a plain web page that also works in a browser.
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const OUT = 'www';
@@ -33,6 +34,13 @@ const swap = (html, from, to) => {
   return html.split(from).join(to);
 };
 let html = readFileSync('index.html', 'utf8');
+// Fingerprint of the web page's code, published in version.json, so the web page (which has no build number
+// written in it) can tell which build it is (Settings > Devices). Same text the browser hashes: the big inline script.
+{
+  const m = html.match(/<script>([\s\S]*?)<\/script>/);
+  if (!m || m[1].length < 100000) throw new Error('index.html: the main script was not found for the fingerprint');
+  writeFileSync(`${OUT}/web-hash.txt`, createHash('sha256').update(m[1], 'utf8').digest('hex').slice(0, 16));
+}
 html = swap(html, '<!-- capacitor runtime -->', '<script src="capacitor.js"></script>');
 html = swap(html, 'https://www.gstatic.com/firebasejs/12.19.0/', 'vendor/');
 html = html.replace(/<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>\n?/g, '');
