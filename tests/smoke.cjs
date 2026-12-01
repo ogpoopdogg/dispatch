@@ -1575,7 +1575,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     {
       const fakePhone = () => {
         const sent = window.__smsLog = [];
-        const sms = { send: async (o) => { sent.push(o); return {}; } };
+        const sms = { send: async (o) => { sent.push(o); return {}; }, relayInfo: async () => ({ bg: true }) };
         const none = new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : async () => ({})) });
         window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: (n) => n === 'SmsSender', registerPlugin: (n) => (n === 'SmsSender' ? sms : none), getPlatform: () => 'android' };
       };
@@ -1592,6 +1592,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForFunction(() => amMainPhone());
       const mp = await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/main_phone'));
       assert.strictEqual(mp.user, 'dana@ec.com', 'turning it on here takes it from the other phone');
+      assert.strictEqual(mp.bg, true, 'the new APK says it sends with the app closed');
       await pg.waitForSelector('#settings-body [data-main-phone]:checked');
       await shot(pg, 'relay-settings-phone');
       const now = await pg.evaluate(() => Date.now());

@@ -24,3 +24,25 @@ test('no alert with no main phone, no token, or a main phone that is not staff',
 test('a main phone picked after the text was made still gets it (it sends any waiting text)', () => {
   assert.ok(mainPhoneAlert(entry, { ...main, dev: 'd2' }, true));
 });
+
+const { takeForPush, resultUpdate } = require('./textrelay');
+
+test('a waiting text is taken for the push, once', () => {
+  const t = takeForPush(entry, main, 'k1', 5);
+  assert.strictEqual(t.status, 'sending');
+  assert.strictEqual(t.via, 'push');
+  assert.strictEqual(t.key, 'k1');
+  assert.strictEqual(t.phone, 'd1');
+  assert.strictEqual(takeForPush(t, main, 'k2', 6), undefined, 'already taken: left alone');
+  assert.strictEqual(takeForPush({ ...entry, status: 'cancelled' }, main, 'k', 6), undefined);
+  assert.strictEqual(takeForPush(null, main, 'k', 6), null);
+});
+test('only the matching report marks the text', () => {
+  const t = takeForPush(entry, main, 'k1', 5);
+  assert.deepStrictEqual(resultUpdate(t, { key: 'k1', status: 'sent' }, 9), { status: 'sent', err: null, done_at: 9 });
+  assert.deepStrictEqual(resultUpdate(t, { key: 'k1', status: 'failed', err: 'No service' }, 9), { status: 'failed', err: 'No service', done_at: 9 });
+  assert.strictEqual(resultUpdate(t, { key: 'nope', status: 'sent' }, 9), null, 'wrong key');
+  assert.strictEqual(resultUpdate(t, { key: 'k1', status: 'waiting' }, 9), null, 'not a result');
+  assert.strictEqual(resultUpdate({ ...t, status: 'sent' }, { key: 'k1', status: 'failed' }, 9), null, 'already reported');
+  assert.strictEqual(resultUpdate({ ...entry, status: 'sending', key: 'k1' }, { key: 'k1', status: 'sent' }, 9), null, 'taken by the open app, not the push');
+});

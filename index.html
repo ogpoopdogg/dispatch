@@ -4494,7 +4494,9 @@ function smsSend(to, body) {
    so only one phone, once, can ever send it. If no phone takes it in RELAY_WAIT, the computer cancels
    it with the same kind of transaction (waiting -> cancelled), so a phone that wakes up later can't send it.
    If the app on the main phone is closed, a Cloud Function (notifyMainPhoneOnText) sends it a
-   "Tap to send" alert; tapping it opens the app, which then sends the text by itself. */
+   "Tap to send" alert; tapping it opens the app, which then sends the text by itself. A main phone on the
+   newer APK (main_phone.bg, from SmsSender.relayInfo) needs no tap: the function hands it the text in a
+   silent push and the phone sends it with the app closed (MainPhoneMessagingService). */
 const MAIN_PATH = 'dispatch_settings/main_phone';
 const OUT_PATH = 'dispatch_settings/sms_out';
 const RELAY_WAIT = 100000;    // the computer waits this long for the main phone to take the text
@@ -4551,7 +4553,7 @@ function relaySend(to, body, info) {
       .catch((err) => end(no, new Error(`It couldn’t reach the main phone: ${friendlyError(err)}`)));
     // Still waiting after a few seconds: the main phone's app is probably closed
     timers.push(setTimeout(() => {
-      nudge = toast(`Waiting for the main phone (${mainPhoneName(m)})… If its app is closed, tap the “Tap to send” alert on it.`, 'info', RELAY_WAIT);
+      nudge = toast(m.bg ? `Waiting for the main phone (${mainPhoneName(m)})… Check it has internet.` : `Waiting for the main phone (${mainPhoneName(m)})… If its app is closed, tap the “Tap to send” alert on it.`, 'info', RELAY_WAIT);
     }, 8000));
     // Nobody took it: cancel it so it can never go out late
     timers.push(setTimeout(() => {
@@ -4568,10 +4570,16 @@ function relaySend(to, body, info) {
 async function setMainPhone(on) {
   if (!db || !S.user) return;
   try {
-    if (on) await db.ref(MAIN_PATH).set({ dev: relayDev, uid: S.user.uid, user: S.user.email || null, model: relayModel(), token: pushToken || null, on_at: TS, seen: TS });
+    if (on) await db.ref(MAIN_PATH).set({ dev: relayDev, uid: S.user.uid, user: S.user.email || null, model: relayModel(), token: pushToken || null, bg: await relayBg(), on_at: TS, seen: TS });
     else await db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === relayDev ? null : undefined));
     toast(on ? 'This is the main phone now. Texts from the computer go out from here.' : 'This phone is no longer the main phone.', on ? 'ok' : 'info', 6000);
   } catch (err) { toast(`Couldn’t change the main phone: ${friendlyError(err)}`, 'error', 9000); refreshSettings(); }
+}
+// Whether this APK sends the computer's texts with the app closed (newer APKs answer relayInfo; older ones don't have it)
+let relayBgP = null;
+function relayBg() {
+  if (!relayBgP) relayBgP = SmsSender && SmsSender.relayInfo ? Promise.resolve().then(() => SmsSender.relayInfo()).then((r) => !!(r && r.bg)).catch(() => false) : Promise.resolve(false);
+  return relayBgP;
 }
 let relayRef = null, relayBeat = null, relayTidyAt = 0;
 const relayTaken = new Set(); // texts this phone has already tried to take
@@ -4584,7 +4592,7 @@ function relayWatch() {
     const beat = () => {
       if (!amMainPhone()) return;
       // "Still here", only while it's still this phone (another phone may have just taken over)
-      db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === relayDev ? Object.assign(cur, { seen: Date.now() + serverOffset, token: pushToken || cur.token || null, model: relayModel() }) : undefined), undefined, false).catch(() => {});
+      relayBg().then((bg) => db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === relayDev ? Object.assign(cur, { seen: Date.now() + serverOffset, token: pushToken || cur.token || null, model: relayModel(), bg }) : undefined), undefined, false)).catch(() => {});
     };
     beat();
     relayBeat = setInterval(beat, RELAY_SEEN_GAP);
@@ -6924,7 +6932,7 @@ function spRelayNote() {
   if (CAP) return;
   const m = S.mainPhone;
   el.classList.toggle('warn', !(m && m.dev));
-  el.textContent = m && m.dev ? `Sends from ${mainPhoneName(m)}${mainPhoneAwake(m) ? '' : ' (app closed: Tap to send alert)'}` : 'No main phone set: this computer can\u2019t text. Turn on Main phone in a phone\u2019s Settings.';
+  el.textContent = m && m.dev ? `Sends from ${mainPhoneName(m)}${mainPhoneAwake(m) || m.bg ? '' : ' (app closed: Tap to send alert)'}` : 'No main phone set: this computer can\u2019t text. Turn on Main phone in a phone\u2019s Settings.';
 }
 function spMsg(text) { const m = $('#sp-msg'); if (m) { m.textContent = text || ''; m.hidden = !text; } }
 const spNick = (id) => { const n = sp.nicks && sp.nicks[id]; return typeof n === 'string' && n.trim() ? n.trim() : ''; };
@@ -8284,13 +8292,13 @@ function mainPhoneSettings() {
   if (!CAP) return `<section class="card">
       <h2>${icon('send')}Texts from this computer</h2>
       ${now}
-      <p class="card-note">A computer can\u2019t text. When you hold a driver in Send to driver, the main phone sends the text from its number, and you see Sent here. ${m && m.dev ? 'If its app is closed, it gets a \u201cTap to send\u201d alert.' : 'To pick it: on the phone you text from, open Settings and turn on Main phone.'}</p>
+      <p class="card-note">A computer can\u2019t text. When you hold a driver in Send to driver, the main phone sends the text from its number, and you see Sent here. ${m && m.dev ? (m.bg ? 'It sends even when its app is closed.' : 'If its app is closed, it gets a \u201cTap to send\u201d alert (the newest app on that phone sends with no tap).') : 'To pick it: on the phone you text from, open Settings and turn on Main phone.'}</p>
     </section>`;
   return `<section class="card">
       <h2>${icon('send')}Main phone</h2>
       <div class="setting"><span class="grow">This is the main phone<small>Texts sent from the computer go out from this phone.</small></span><span class="switch"><input type="checkbox" data-main-phone${mine ? ' checked' : ''} aria-label="This is the main phone"><span></span></span></div>
       ${now}
-      <p class="card-note">Only one phone at a time: turning it on here turns it off on the other phone. Keep this phone signed in, with internet. Set its battery use to <b>Unrestricted</b>: phone Settings \u203a Apps \u203a E&amp;C Dispatch \u203a Battery \u203a Unrestricted. If the app is closed, a \u201cTap to send\u201d alert comes; tap it and the text goes by itself.</p>
+      <p class="card-note">Only one phone at a time: turning it on here turns it off on the other phone. Keep this phone signed in, with internet. Set its battery use to <b>Unrestricted</b>: phone Settings \u203a Apps \u203a E&amp;C Dispatch \u203a Battery \u203a Unrestricted. ${mine && !m.bg ? 'This phone\u2019s app is older: if the app is closed, a \u201cTap to send\u201d alert comes. The newest app sends with no tap.' : 'It sends even when the app is closed. Leave notifications on for the app.'}</p>
     </section>`;
 }
 const refreshSettings = () => { if (S.tab === 'settings' && !$('#view-app').hidden) renderSettings(); };
