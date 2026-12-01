@@ -42,8 +42,14 @@ function shopHolidays(y) {
 }
 /* Whether dispatch is closed on a day ("2026-12-25"). calendarDay is shop_calendar/<that day> from
    Settings > Days closed: { closed: true } closes it, { closed: false } opens a holiday or weekend. */
+const validHM = (hm) => /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(String(hm || ''));
+// The time a day closes early ("12:00" on Christmas Eve), or '': { closed: true, closes_at } = open until then
+function earlyClose(calendarDay) {
+  return calendarDay && calendarDay.closed && validHM(calendarDay.closes_at) ? calendarDay.closes_at : '';
+}
 function closedDay(date, calendarDay) {
   if (calendarDay && calendarDay.closed === false) return false;
+  if (earlyClose(calendarDay)) return false; // open in the morning: workingNow stops at closes_at
   if (calendarDay && calendarDay.closed) return true;
   return !!shopHolidays(Number(date.slice(0, 4)))[date];
 }
@@ -54,8 +60,10 @@ function workingNow(settings, now, calendarDay) {
   const s = hoursFrom(settings);
   const t = localParts(now);
   if (closedDay(t.date, calendarDay)) return false;
-  const workDay = s.days.includes(t.day) || !!(calendarDay && calendarDay.closed === false); // a weekend opened in Settings counts
-  return workDay && t.minutes >= toMinutes(s.start) && t.minutes < toMinutes(s.end);
+  const early = earlyClose(calendarDay);
+  const workDay = s.days.includes(t.day) || !!(calendarDay && calendarDay.closed === false) || !!early; // a weekend opened in Settings counts
+  const end = early ? Math.min(toMinutes(s.end), toMinutes(early)) : toMinutes(s.end);
+  return workDay && t.minutes >= toMinutes(s.start) && t.minutes < end;
 }
 // The queue reminders: working hours, and the Reminders switch on
 function inHours(settings, now, calendarDay) {
@@ -97,4 +105,4 @@ function reminderFor(pending, settings, now = Date.now(), calendarDay = null) {
   };
 }
 
-module.exports = { reminderFor, inHours, workingNow, hoursFrom, fmtWait, localParts, closedDay, shopHolidays, DEFAULTS, TIME_ZONE };
+module.exports = { reminderFor, inHours, workingNow, hoursFrom, fmtWait, localParts, closedDay, earlyClose, shopHolidays, DEFAULTS, TIME_ZONE };

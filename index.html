@@ -631,13 +631,15 @@ mark.hit{background:#ffe14d;color:#000;border-radius:3px;padding:0 1px;box-shado
 .cal-dow{text-align:center;font-size:11px;font-weight:700;color:var(--ink-3)}
 .cal-day{min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-weight:700;font-size:14px;cursor:pointer;color:var(--ink)}
 .cal-day.closed{background:#fbebeb;border-color:#e8b4b2;color:#8a1c18}
+.cal-day.early{background:linear-gradient(135deg,var(--surface) 50%,#fbebeb 50%);border-color:#e8b4b2}
 .cal-day.set{box-shadow:inset 0 0 0 2px var(--ink)}
 .cal-day.today{outline:2px solid var(--yellow,#FFD100);outline-offset:1px}
 .cal-day:disabled{opacity:.4;cursor:default}
 .cal-key{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin:8px 0 0}
 .cal-key .k{width:12px;height:12px;border-radius:3px;border:1px solid var(--line);background:var(--surface);margin-left:6px}
-.cal-key .k.closed{background:#fbebeb;border-color:#e8b4b2}.cal-key .k.set{box-shadow:inset 0 0 0 2px var(--ink)}
+.cal-key .k.closed{background:#fbebeb;border-color:#e8b4b2}.cal-key .k.early{background:linear-gradient(135deg,var(--surface) 50%,#fbebeb 50%);border-color:#e8b4b2}.cal-key .k.set{box-shadow:inset 0 0 0 2px var(--ink)}
 .cal-list{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--ink-2)}
+.cal-early{display:flex;gap:8px;align-items:flex-end;margin-top:8px}.cal-early .field{flex:0 0 120px;margin:0}.cal-early .btn{flex:1}
 #settings-body{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
 @media (min-width:760px){#settings-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}#settings-body>.card:first-child{grid-row:span 3}}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:10px 12px;box-shadow:var(--sh-2)}
@@ -2274,9 +2276,9 @@ function workingNow() {
   const st = dayState(ds);
   if (st.closed) return false;
   const set = (S.calendar || {})[ds];
-  if (!days.includes(now.getDay()) && !(set && set.closed === false)) return false;
+  if (!days.includes(now.getDay()) && !(set && (set.closed === false || st.early))) return false;
   const hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  return hm >= r.start && hm < r.end;
+  return hm >= r.start && hm < r.end && !(st.early && hm >= st.early); // a day that closes early (Christmas Eve at 12) stops then
 }
 const DONE_DAYS = 2;             // Done tab shows today and yesterday
 
@@ -8230,7 +8232,9 @@ async function checkReach(force) {
 /* ---------------- Days closed (shop_calendar) ----------------
    The pickup app treats weekends and Manitoba's general holidays as closed. Days set here win:
    shop_calendar/<YYYY-MM-DD> = { closed: true, note } closes a day (Boxing Day, a storm),
-   { closed: false } opens a weekend or holiday. Customers see it in the pickup app. */
+   { closed: false } opens a weekend or holiday. Customers see it in the pickup app.
+   { closed: true, closes_at: 'HH:MM' } = open in the morning, closed from that time (Christmas Eve at 12:00).
+   Older apps without closes_at simply read it as closed all day. */
 function easterSunday(y) {
   const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
   const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
@@ -8250,12 +8254,14 @@ function shopHolidays(y) {
     [`${y}-09-30`]: 'Truth and Reconciliation Day', [localDateStr(nthMonday(y, 9, 2))]: 'Thanksgiving', [`${y}-12-25`]: 'Christmas Day'
   });
 }
-// { closed, why, set } for a day: set = changed here
+const validHM = (hm) => /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(String(hm || ''));
+// { closed, early, why, set } for a day: set = changed here, early = 'HH:MM' it closes at (open before that)
 function dayState(ds) {
   const set = (S.calendar || {})[ds];
   const d = parseLocalDate(ds);
   const builtIn = d.getDay() === 0 || d.getDay() === 6 ? 'Weekend' : shopHolidays(d.getFullYear())[ds] || '';
   if (set && set.closed === false) return { closed: false, why: builtIn ? `Open (normally ${builtIn.toLowerCase() === 'weekend' ? 'the weekend' : builtIn})` : 'Open', set: true, builtIn };
+  if (set && set.closed && validHM(set.closes_at)) return { closed: false, early: set.closes_at, why: `Closes at ${fmtHM(set.closes_at)}${set.note ? `: ${set.note}` : ''}`, set: true, builtIn };
   if (set && set.closed) return { closed: true, why: set.note || 'Closed', set: true, builtIn };
   return { closed: !!builtIn, why: builtIn, set: false, builtIn };
 }
@@ -8272,20 +8278,20 @@ function calendarHtml() {
   for (let n = 1; n <= days; n++) {
     const ds = `${y}-${pad(m + 1)}-${pad(n)}`;
     const st = dayState(ds);
-    const cls = ['cal-day', st.closed ? 'closed' : 'open', st.set ? 'set' : '', ds === today ? 'today' : '', ds < today ? 'past' : ''].filter(Boolean).join(' ');
-    cells += `<button type="button" class="${cls}" data-act="cal-day" data-day="${ds}"${ds < today ? ' disabled' : ''} title="${esc(fmtDay(ds))}${st.why ? `: ${esc(st.why)}` : ''}" aria-label="${esc(fmtDay(ds))}, ${st.closed ? 'closed' : 'open'}${st.why ? `, ${esc(st.why)}` : ''}">${n}</button>`;
+    const cls = ['cal-day', st.closed ? 'closed' : st.early ? 'early' : 'open', st.set ? 'set' : '', ds === today ? 'today' : '', ds < today ? 'past' : ''].filter(Boolean).join(' ');
+    cells += `<button type="button" class="${cls}" data-act="cal-day" data-day="${ds}"${ds < today ? ' disabled' : ''} title="${esc(fmtDay(ds))}${st.why ? `: ${esc(st.why)}` : ''}" aria-label="${esc(fmtDay(ds))}, ${st.closed ? 'closed' : st.early ? 'closes early' : 'open'}${st.why ? `, ${esc(st.why)}` : ''}">${n}</button>`;
   }
   const coming = Object.keys(S.calendar || {}).filter((ds) => ds >= today).sort().slice(0, 8)
-    .map((ds) => { const st = dayState(ds); return `<li><b>${esc(fmtDay(ds))}</b> ${st.closed ? 'Closed' : 'Open'}${st.closed && st.why !== 'Closed' ? `: ${esc(st.why)}` : ''}</li>`; }).join('');
+    .map((ds) => { const st = dayState(ds); return `<li><b>${esc(fmtDay(ds))}</b> ${st.early ? esc(st.why) : `${st.closed ? 'Closed' : 'Open'}${st.closed && st.why !== 'Closed' ? `: ${esc(st.why)}` : ''}`}</li>`; }).join('');
   return `<div id="cal-box"><div class="cal-head"><button class="icon-btn sm" type="button" data-act="cal-move" data-n="-1" aria-label="Previous month"${y === t.getFullYear() && m === t.getMonth() ? ' disabled' : ''}>‹</button><b>${esc(calMonth.toLocaleDateString('en-CA', { month: 'long', year: 'numeric' }))}</b><button class="icon-btn sm" type="button" data-act="cal-move" data-n="1" aria-label="Next month">›</button></div>
     <div class="cal-grid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<span class="cal-dow">${d}</span>`).join('')}${cells}</div>
-    <p class="cal-key"><span class="k open"></span>Open <span class="k closed"></span>Closed <span class="k set"></span>Changed here</p>
+    <p class="cal-key"><span class="k open"></span>Open <span class="k closed"></span>Closed <span class="k early"></span>Closes early <span class="k set"></span>Changed here</p>
     ${coming ? `<ul class="cal-list">${coming}</ul>` : ''}</div>`;
 }
 function calendarSettings() {
   return `<section class="card">
       <h2>${icon('calendar')}Days closed</h2>
-      <p class="card-note">Weekends and Manitoba holidays are already closed in the pickup app. Tap a day to close it (Boxing Day, a storm) or to open a holiday. Customers see it right away.${S.calendarError ? ' <b style="color:var(--danger)">Couldn’t load: publish the updated Firebase rules.</b>' : ''}</p>
+      <p class="card-note">Weekends and Manitoba holidays are already closed in the pickup app. Tap a day to close it all day (Boxing Day, a storm), close it early (Christmas Eve at 12 pm) or open a holiday. Customers see it right away.${S.calendarError ? ' <b style="color:var(--danger)">Couldn’t load: publish the updated Firebase rules.</b>' : ''}</p>
       ${calendarHtml()}
     </section>`;
 }
@@ -8294,16 +8300,20 @@ function openCalDay(ds) {
   const st = dayState(ds);
   const set = (S.calendar || {})[ds];
   const choices = [];
-  if (!st.closed) choices.push(`<form data-cal-close="${ds}"><div class="field"><label for="cal-note">Why (customers see this)</label><input id="cal-note" maxlength="80" placeholder="e.g. Boxing Day" value="${esc((set && set.note) || '')}" autocomplete="off"></div><button class="btn btn-danger block" type="submit">Closed this day</button></form>`);
+  const allDay = st.closed && set && set.closed; // already closed all day here
+  const at = st.early || '12:00';
+  // One reason box for both: closed all day, or closed from a time (open in the morning)
+  if (!st.closed || st.early || allDay) choices.push(`<form data-cal-close="${ds}"><div class="field"><label for="cal-note">Why (customers see this)</label><input id="cal-note" maxlength="80" placeholder="e.g. Christmas Eve" value="${esc((set && set.note) || '')}" autocomplete="off"></div>${allDay ? '' : '<button class="btn btn-danger block" type="submit" name="all">Closed all day</button>'}<div class="cal-early"><div class="field"><label for="cal-at">Or closes at</label><input id="cal-at" type="time" step="900" value="${esc(at)}" required></div><button class="btn btn-secondary" type="submit" name="early" data-early="1">${st.early ? 'Change closing time' : 'Close early'}</button></div></form>`);
+  if (st.closed && st.builtIn && !(set && set.closed)) choices.push(`<form data-cal-close="${ds}" data-builtin="1"><div class="cal-early" style="margin:0 0 8px"><div class="field"><label for="cal-at">Open until</label><input id="cal-at" type="time" step="900" value="12:00" required></div><button class="btn btn-secondary" type="submit" data-early="1">Open in the morning only</button></div></form>`);
   if (st.closed && st.builtIn && !(set && set.closed)) choices.push(`<button class="btn btn-primary block" type="button" data-act="cal-open" data-day="${ds}">Open this day</button>`);
   if (st.set) choices.push(`<button class="btn btn-secondary block" type="button" data-act="cal-reset" data-day="${ds}" style="margin-top:8px">Back to normal${st.builtIn ? ` (closed: ${esc(st.builtIn)})` : ' (open)'}</button>`);
-  openSheet(fmtDay(ds), `<p class="muted" style="margin-bottom:12px">Now: <b>${st.closed ? 'closed' : 'open'}</b>${st.why ? `, ${esc(st.why)}` : ''}.</p>${choices.join('')}`);
+  openSheet(fmtDay(ds), `<p class="muted" style="margin-bottom:12px">Now: <b>${st.closed ? 'closed' : st.early ? 'open in the morning' : 'open'}</b>${st.why ? `, ${esc(st.why)}` : ''}.</p>${choices.join('')}`);
 }
 async function setCalDay(ds, val) {
   try {
     await db.ref(`shop_calendar/${ds}`).set(val ? Object.assign(val, { by: (S.user && S.user.email) || '', at: TS }) : null);
     closeSheet();
-    toast(`${fmtDay(ds)}: ${val ? (val.closed ? 'closed' : 'open') : 'back to normal'}.`, 'ok');
+    toast(`${fmtDay(ds)}: ${val ? (val.closes_at ? `closes at ${fmtHM(val.closes_at)}` : val.closed ? 'closed all day' : 'open') : 'back to normal'}.`, 'ok');
   } catch (err) { toast(`Couldn’t save: ${deniedMsg(err)}`, 'error', 10000); }
 }
 document.addEventListener('submit', (e) => {
@@ -8311,8 +8321,16 @@ document.addEventListener('submit', (e) => {
   if (!f) return;
   e.preventDefault();
   // No reason typed: no note saved (customers then see "Closed until …", not "Closed for Closed")
-  const note = $('#cal-note', f).value.trim().slice(0, 80);
-  setCalDay(f.dataset.calClose, note ? { closed: true, note } : { closed: true });
+  const noteBox = $('#cal-note', f);
+  const note = noteBox ? noteBox.value.trim().slice(0, 80) : ((b) => (b === 'Weekend' ? '' : b))(dayState(f.dataset.calClose).builtIn || '');
+  const val = note ? { closed: true, note } : { closed: true };
+  // "Close early": closed from that time, open before it (Christmas Eve at 12 pm)
+  if (e.submitter && e.submitter.dataset.early) {
+    const at = $('#cal-at', f).value;
+    if (!validHM(at)) { toast('Pick the time you close.', 'error'); return; }
+    val.closes_at = at;
+  }
+  setCalDay(f.dataset.calClose, val);
 });
 
 /* ---------------- Account deletion requests (deletion_requests/<uid>) ----------------
