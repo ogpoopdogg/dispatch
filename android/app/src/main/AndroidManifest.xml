@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="false"
@@ -23,6 +24,15 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Push messages: texts from the computer are sent here even with the app closed; every other
+             push goes on to the Capacitor push plugin (MainPhoneMessagingService extends its service) -->
+        <service android:name=".MainPhoneMessagingService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <service android:name="com.capacitorjs.plugins.pushnotifications.MessagingService" tools:node="remove" />
 
         <!-- Push notifications (Firebase Cloud Messaging) -->
         <meta-data

@@ -35,7 +35,8 @@ const { reminderFor, inHours, workingNow, localParts, TIME_ZONE } = require('./r
 const { historyKey, missingKeys } = require('./history');
 const { customerAlertForRequest, customerAlertForMessage, recipientsFor, generalRecipients, handOverTo } = require('./customer');
 const { isStaffEmail, emailKey, signUpRefusal } = require('./signup');
-const { mainPhoneAlert, MAIN_PHONE_GRACE_MS } = require('./textrelay');
+const { mainPhoneAlert, takeForPush, resultUpdate, MAIN_PHONE_GRACE_MS } = require('./textrelay');
+const crypto = require('crypto');
 
 /** Collects push tokens for staff (staff/<uid> === true), optionally for one person only. */
 async function staffTokens(onlyUid) {
@@ -135,20 +136,41 @@ exports.notifyStaffOnMessage = onValueWritten('/messages/{id}', async (event) =>
 });
 
 /* Texts typed on a computer wait in dispatch_settings/sms_out for the main phone (see textrelay.js).
-   If the main phone hasn't taken one after a few seconds, its app is probably closed: it gets a
-   "Tap to send" alert, and tapping it opens the app, which sends the text by itself. */
+   If the main phone hasn't taken one after a few seconds, its app is closed. A main phone on the new APK
+   (main_phone.bg) gets the text in a silent push and sends it by itself (MainPhoneMessagingService), then
+   reports to textResult. An older APK gets a "Tap to send" alert instead. */
 exports.notifyMainPhoneOnText = onValueWritten('/dispatch_settings/sms_out/{id}', async (event) => {
   const after = event.data.after.val();
   if (!after || event.data.before.exists() || after.status !== 'waiting') return;
   await new Promise((ok) => setTimeout(ok, MAIN_PHONE_GRACE_MS));
   const db = admin.database();
   const id = event.params.id;
-  const [nowSnap, mainSnap] = await Promise.all([
-    db.ref(`dispatch_settings/sms_out/${id}`).once('value'),
-    db.ref('dispatch_settings/main_phone').once('value')
-  ]);
+  const ref = db.ref(`dispatch_settings/sms_out/${id}`);
+  const [nowSnap, mainSnap] = await Promise.all([ref.once('value'), db.ref('dispatch_settings/main_phone').once('value')]);
   const main = mainSnap.val();
   const staff = main && main.uid ? (await db.ref(`staff/${main.uid}`).once('value')).val() === true : false;
+  if (!main || !main.token || !staff || !nowSnap.val() || nowSnap.val().status !== 'waiting') return;
+  if (main.bg === true) {
+    // Taken for this phone first, so the app (if it wakes up) and the computer can't send or cancel it too
+    const key = crypto.randomBytes(16).toString('hex');
+    const res = await ref.transaction((cur) => takeForPush(cur, main, key, Date.now()));
+    const e = res.committed && res.snapshot.val();
+    if (!e || e.status !== 'sending' || e.key !== key) return;
+    const project = process.env.GCLOUD_PROJECT || JSON.parse(process.env.FIREBASE_CONFIG || '{}').projectId;
+    try {
+      await admin.messaging().send({
+        token: main.token,
+        data: { kind: 'sms_send', id: String(id), to: String(e.to || ''), body: String(e.body || ''), key, url: `https://us-central1-${project}.cloudfunctions.net/textResult` },
+        android: { priority: 'high', ttl: 120000 } // silent, delivered at once even when the phone is dozing
+      });
+      logger.info('Text sent to the main phone to send', { id });
+    } catch (err) {
+      logger.warn('Main phone push failed', { code: err.code, message: err.message });
+      if (DEAD_TOKEN_CODES.has(err.code)) await db.ref('dispatch_settings/main_phone/token').remove();
+      await ref.update({ status: 'failed', err: 'The main phone couldn’t be reached. Open the app on it.', done_at: Date.now() });
+    }
+    return;
+  }
   const alert = mainPhoneAlert(nowSnap.val(), main, staff);
   if (!alert) return;
   await send([{ token: main.token, path: 'dispatch_settings/main_phone/token' }], {
@@ -157,6 +179,26 @@ exports.notifyMainPhoneOnText = onValueWritten('/dispatch_settings/sms_out/{id}'
     tag: `sms-${id}`, // the app clears it once the text is sent
     data: { kind: 'sms', id: String(id) }
   });
+});
+
+// The main phone says whether a text it got by silent push went: POST { id, key, status, err }.
+// Only the key that push carried can mark it, and only once.
+exports.textResult = onRequest(async (req, res) => {
+  if (req.method !== 'POST') { res.status(405).send('POST only'); return; }
+  const body = typeof req.body === 'object' && req.body ? req.body : {};
+  const id = String(body.id || '');
+  if (!/^[-_A-Za-z0-9]{10,40}$/.test(id)) { res.status(400).send('bad id'); return; }
+  const ref = admin.database().ref(`dispatch_settings/sms_out/${id}`);
+  let ok = false;
+  await ref.transaction((cur) => {
+    ok = false; // this step can run more than once: only the last one counts
+    if (cur === null) return null;
+    const upd = resultUpdate(cur, body, Date.now());
+    if (!upd) return undefined;
+    ok = true;
+    return Object.assign({}, cur, upd);
+  });
+  res.status(ok ? 200 : 409).send(ok ? 'ok' : 'no match');
 });
 
 // "Send a test alert to this phone" in the app's Settings writes push_tests/<uid>

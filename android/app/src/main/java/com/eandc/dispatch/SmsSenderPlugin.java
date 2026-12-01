@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Texts for the dispatch page.
  * send:    sends a one-to-one text straight from this phone's number (asks once for permission).
+ * relayInfo: tells the page this APK sends the computer's texts with the app closed (MainPhoneMessagingService).
  * compose: opens the phone's messaging app with several recipients and the text typed in,
  *          so a group text lands in the existing group conversation with those people.
  */
@@ -111,7 +112,7 @@ public class SmsSenderPlugin extends Plugin {
      * The SmsManager for the SIM that's set for texts. On phones with two SIMs (or a SIM and an eSIM)
      * the plain default manager can fail when no SIM is picked for texts, so pick one explicitly.
      */
-    private static SmsManager smsManager(Context ctx) {
+    static SmsManager smsManager(Context ctx) {
         int sub = SubscriptionManager.getDefaultSmsSubscriptionId();
         if (sub == SubscriptionManager.INVALID_SUBSCRIPTION_ID) sub = SubscriptionManager.getDefaultSubscriptionId();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -123,7 +124,7 @@ public class SmsSenderPlugin extends Plugin {
     }
 
     /** Android's reason for a failed text, in words (SmsManager.RESULT_* codes). */
-    private static String reason(int code) {
+    static String reason(int code) {
         switch (code) {
             case SmsManager.RESULT_ERROR_GENERIC_FAILURE: return "general failure, code 1";
             case SmsManager.RESULT_ERROR_RADIO_OFF: return "radio off / airplane mode";
@@ -145,6 +146,14 @@ public class SmsSenderPlugin extends Plugin {
             case SmsManager.RESULT_NO_DEFAULT_SMS_APP: return "no default texting app set";
             default: return "code " + code;
         }
+    }
+
+    /** What this APK can do, for the web code: bg = texts from the computer go out even with the app closed. */
+    @PluginMethod
+    public void relayInfo(PluginCall call) {
+        com.getcapacitor.JSObject r = new com.getcapacitor.JSObject();
+        r.put("bg", true);
+        call.resolve(r);
     }
 
     @PluginMethod
