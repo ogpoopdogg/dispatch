@@ -117,7 +117,7 @@ way, with nothing to install, is **Google Cloud Shell**:
    cd dispatch/functions
    npm install
    npx firebase-tools login --no-localhost
-   npx firebase-tools deploy --only functions:notifyStaffOnRequest,functions:notifyStaffOnMessage,functions:sendTestPush,functions:remindQueue,functions:alertCheck,functions:stampHistoryKey,functions:fillHistoryKeys,functions:notifyCustomerOnRequest,functions:notifyCustomerOnMessage --project eandccourier-36fcc
+   npx firebase-tools deploy --only functions:notifyStaffOnRequest,functions:notifyStaffOnMessage,functions:sendTestPush,functions:remindQueue,functions:alertCheck,functions:stampHistoryKey,functions:fillHistoryKeys,functions:notifyCustomerOnRequest,functions:notifyCustomerOnMessage,functions:notifyMainPhoneOnText,functions:textResult --project eandccourier-36fcc
    ```
 
    If `login` says you're already signed in, carry on.
@@ -146,7 +146,13 @@ way, with nothing to install, is **Google Cloud Shell**:
    about it. They need the
    `customer_push` section in the database rules.
 
-   Deploy only these nine functions, as above. The project also has other
+   `notifyMainPhoneOnText` and `textResult` send texts typed on a computer from
+   the main phone (the app's Settings > Main phone), even when the app on that
+   phone is closed: the function hands the phone the text in a silent push, and
+   the phone reports back to `textResult`. Without them, computer texts only go
+   while the app is open on the main phone.
+
+   Deploy only these eleven functions, as above. The project also has other
    functions (`fleetHuntHistory`, `pajApi`, `pollNow`) that live outside this
    repo. A plain `--only functions` deploy offers to delete them: always
    answer **No** if you see that question.
