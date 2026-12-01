@@ -1299,6 +1299,15 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.evaluate(() => __fakeDb.put('dispatch_settings/piece_types/tire-rim', { one: 'tire rim', many: 'tire rims', t: 1 }));
       await pg.waitForSelector('#pt-card .pt-mine:has-text("Tire rims")');
       assert.strictEqual(await said('GNR Electric to AAA Bobcat four tire rims collect'), 'GNR Electric|AAA Bobcat|4 tire rims|collect|');
+      // Request Pickup saves the kind as "c_<name>" and the database takes 20 letters: longer names are refused here
+      await pg.fill('#pt-card input[name=one]', 'pressure washer part');
+      await pg.press('#pt-card input[name=one]', 'Enter');
+      await pg.waitForFunction(() => [...document.querySelectorAll('.toast')].some((x) => /too long \(18 letters/.test(x.textContent)));
+      assert.ok(!(await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/piece_types/pressure-washer-part'))), 'not saved');
+      await pg.evaluate(() => __fakeDb.put('dispatch_settings/piece_types/pressure-washer-part', { one: 'pressure washer part', many: 'pressure washer parts', t: 1 }));
+      await pg.waitForSelector('#pt-card .pt-long:has-text("Pressure washer parts")');
+      await pg.evaluate(() => __fakeDb.put('dispatch_settings/piece_types/pressure-washer-part', null));
+      await pg.waitForSelector('#pt-card .pt-long', { state: 'detached' });
       await shot(pg, 'piece-types');
       // Teach the mic piece types: pick Bags, say "two backs", "backs" is saved as bags for this person
       await pg.click('[data-act=teach-pieces]');
@@ -1555,6 +1564,9 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForFunction(() => !sendingIds.size && !smsBusy);
       await pg.waitForFunction(() => window.__fakeDb.get('requests/r2').status === 'new');
       assert.ok(await pg.locator('.toast.error', { hasText: 'No signal.' }).count(), 'the phone\'s reason shows');
+      // A computer can't open Messages: the toast offers Send again (through the main phone), never Open in Messages
+      assert.ok(await pg.locator('.toast.error', { hasText: 'No signal.' }).locator('button:has-text("Send again")').count(), 'computer: Send again');
+      assert.strictEqual(await pg.locator('.toast button:has-text("Open in Messages")').count(), 0, 'computer: no Open in Messages');
       // Settings shows the main phone
       await pg.evaluate(() => switchTab('settings'));
       await pg.waitForSelector('#settings-body .main-phone-now');
