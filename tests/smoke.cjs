@@ -1521,6 +1521,97 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(p8.errors, []);
       await pg.close();
     }
+    // Texts from the computer go out from the main phone (Justin, 2026-12-01)
+    {
+      const data = JSON.parse(JSON.stringify(DATA));
+      data.dispatch_settings = { main_phone: { dev: 'dmainphone01', uid: 'staff9', user: 'gil@ec.com', model: 'SM-S918W', token: 'tok', seen: Date.now() } };
+      const pw = await open(browser, base, { user: STAFF, data });
+      const pg = pw.page;
+      await pg.waitForFunction(() => S.mainPhone && S.mainPhone.dev === 'dmainphone01' && S.pending.r1 && S.pending.r2);
+      await pg.evaluate(() => pickDriver('r1'));
+      await pg.waitForSelector('#nd-pop:not([hidden]) #nd-pop-list [data-hold-driver]');
+      assert.match(await pg.textContent('#sp-relay'), /Sends from Gil · SM-S918W/, 'the computer says which phone sends');
+      await shot(pg, 'relay-send-panel');
+      await pg.keyboard.press('Escape');
+      await pg.waitForSelector('#nd-pop', { state: 'hidden' });
+      const outOf = (rid) => pg.evaluate((id) => Object.entries(window.__fakeDb.get('dispatch_settings/sms_out') || {}).find(([, e]) => e.rid === id), rid);
+      // Sent: the job is done
+      pg.evaluate(() => sendToDriver('r1', 'd1'));
+      await pg.waitForFunction(() => Object.values(window.__fakeDb.get('dispatch_settings/sms_out') || {}).some((e) => e.rid === 'r1'));
+      const [k1, e1] = await outOf('r1');
+      assert.strictEqual(e1.status, 'waiting');
+      assert.strictEqual(e1.to, '2045550111');
+      assert.strictEqual(e1.driver, 'Mike');
+      assert.match(e1.body, /Smith Co/);
+      assert.strictEqual((await pg.evaluate(() => window.__fakeDb.get('requests/r1'))).status, 'dispatched', 'marked sent at once, like the phone');
+      await pg.evaluate((k) => window.__fakeDb.put(`dispatch_settings/sms_out/${k}/status`, 'sent'), k1);
+      await pg.waitForFunction(() => !sendingIds.size && !smsBusy);
+      assert.strictEqual((await pg.evaluate(() => window.__fakeDb.get('requests/r1'))).status, 'dispatched');
+      // Failed on the phone: back in the queue with the reason
+      pg.evaluate(() => sendToDriver('r2', 'd2'));
+      await pg.waitForFunction(() => Object.values(window.__fakeDb.get('dispatch_settings/sms_out') || {}).some((e) => e.rid === 'r2'));
+      const [k2] = await outOf('r2');
+      await pg.evaluate((k) => window.__fakeDb.put(`dispatch_settings/sms_out/${k}`, Object.assign(window.__fakeDb.get(`dispatch_settings/sms_out/${k}`), { status: 'failed', err: 'No signal.' })), k2);
+      await pg.waitForFunction(() => !sendingIds.size && !smsBusy);
+      await pg.waitForFunction(() => window.__fakeDb.get('requests/r2').status === 'new');
+      assert.ok(await pg.locator('.toast.error', { hasText: 'No signal.' }).count(), 'the phone\'s reason shows');
+      // Settings shows the main phone
+      await pg.evaluate(() => switchTab('settings'));
+      await pg.waitForSelector('#settings-body .main-phone-now');
+      assert.match(await pg.textContent('#settings-body .main-phone-now'), /Gil · SM-S918W · app open/);
+      await shot(pg, 'relay-settings-web');
+      // No main phone: nothing is sent, and it says how to set one
+      await pg.evaluate(() => window.__fakeDb.put('dispatch_settings/main_phone', null));
+      await pg.waitForFunction(() => !S.mainPhone);
+      await pg.evaluate(() => switchTab('queue'));
+      await pg.waitForFunction(() => S.pending.r2);
+      await pg.evaluate(() => sendToDriver('r2', 'd2'));
+      assert.ok(await pg.locator('.toast.error', { hasText: 'no main phone is set' }).count(), 'warns when no main phone is set');
+      assert.strictEqual((await pg.evaluate(() => window.__fakeDb.get('requests/r2'))).status, 'new', 'and the job stays in the queue');
+      assert.deepStrictEqual(pw.errors, []);
+      await pg.close();
+    }
+    // The main phone: switch on in Settings, then it sends waiting texts once each
+    {
+      const fakePhone = () => {
+        const sent = window.__smsLog = [];
+        const sms = { send: async (o) => { sent.push(o); return {}; } };
+        const none = new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : async () => ({})) });
+        window.Capacitor = { isNativePlatform: () => true, isPluginAvailable: (n) => n === 'SmsSender', registerPlugin: (n) => (n === 'SmsSender' ? sms : none), getPlatform: () => 'android' };
+      };
+      const data = JSON.parse(JSON.stringify(DATA));
+      data.dispatch_settings = { main_phone: { dev: 'dotherphone1', uid: 'staff9', user: 'gil@ec.com', model: 'Pixel 8', seen: Date.now() - 3600000 } };
+      const pm = await open(browser, base, { user: STAFF, data }, fakePhone);
+      const pg = pm.page;
+      await pg.waitForFunction(() => S.mainPhone && S.user);
+      await pg.evaluate(() => switchTab('settings'));
+      await pg.waitForSelector('#settings-body [data-main-phone]');
+      assert.match(await pg.textContent('#settings-body .main-phone-now'), /Gil · Pixel 8 · app last open/);
+      assert.match(await pg.textContent('#settings-body'), /Unrestricted/, 'the battery note is there');
+      await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = true; x.dispatchEvent(new Event('change')); });
+      await pg.waitForFunction(() => amMainPhone());
+      const mp = await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/main_phone'));
+      assert.strictEqual(mp.user, 'dana@ec.com', 'turning it on here takes it from the other phone');
+      await pg.waitForSelector('#settings-body [data-main-phone]:checked');
+      await shot(pg, 'relay-settings-phone');
+      const now = await pg.evaluate(() => Date.now());
+      await pg.evaluate((t) => {
+        window.__fakeDb.put('dispatch_settings/sms_out/k1', { to: '2045550111', body: 'Pickup at Acme', driver: 'Mike', ref_no: 1201, status: 'waiting', at: t });
+        window.__fakeDb.put('dispatch_settings/sms_out/k2', { to: '2045550122', body: 'Old one', driver: 'Sara', status: 'waiting', at: t - 10 * 60000 });
+        window.__fakeDb.put('dispatch_settings/sms_out/k3', { to: '2045550122', body: 'Cancelled', status: 'cancelled', at: t });
+      }, now);
+      await pg.waitForFunction(() => (window.__fakeDb.get('dispatch_settings/sms_out/k1') || {}).status === 'sent');
+      await pg.evaluate(() => window.__fakeDb.put('dispatch_settings/sms_out/k1/again', 1)); // another change: it must not send twice
+      await pg.waitForTimeout(300);
+      assert.deepStrictEqual(await pg.evaluate(() => __smsLog), [{ to: '2045550111', body: 'Pickup at Acme' }], 'sent once; too-old and cancelled ones never go');
+      const k2 = await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/sms_out/k2'));
+      assert.strictEqual(k2.status, 'failed', 'a text the computer gave up on is marked failed, not sent');
+      // Switched off: it stops being the main phone
+      await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = false; x.dispatchEvent(new Event('change')); });
+      await pg.waitForFunction(() => !S.mainPhone && !amMainPhone());
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
     console.log('dispatch smoke test passed');
   } finally {
     await browser.close();
