@@ -2336,6 +2336,16 @@ function loadSettings() {
   return st;
 }
 function saveSettings() { try { localStorage.setItem('ecd_settings', JSON.stringify(S.settings)); } catch (e) { /* ignore */ } }
+// Mute in one tab or window mutes every other open one too: each keeps its own copy of the settings,
+// so without this a second tab on the computer kept ringing after the first was muted (Justin, 2026-12-01)
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'ecd_settings' || !S.settings) return;
+  try {
+    const st = JSON.parse(e.newValue || '{}');
+    ['sound', 'notify'].forEach((k) => { if (typeof st[k] === 'boolean') S.settings[k] = st[k]; });
+  } catch (err) { return; }
+  updateSoundUi(); refreshSettings();
+});
 
 /* ---------------- Utilities ---------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -2819,7 +2829,11 @@ async function registerSw() {
 async function systemNotify(title, body, tag) {
   if (!S.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
   if (document.visibilityState === 'visible') return; // the in-page alert covers it
-  const opts = { body, tag: tag || 'ec-dispatch', renotify: true, requireInteraction: true, vibrate: [300, 150, 300, 150, 300], icon: 'icon-512.png', badge: 'icon-512.png' };
+  // Muted: the computer's or phone's own notification ding stays quiet too (Justin, 2026-12-01).
+  // Browsers refuse silent together with vibrate, so a silent one has no buzz either.
+  const quiet = !S.settings.sound;
+  const opts = { body, tag: tag || 'ec-dispatch', renotify: true, requireInteraction: true, silent: quiet, icon: 'icon-512.png', badge: 'icon-512.png' };
+  if (!quiet) opts.vibrate = [300, 150, 300, 150, 300];
   try {
     const reg = swReg || (await registerSw());
     if (reg) { await reg.showNotification(title, opts); return; }
