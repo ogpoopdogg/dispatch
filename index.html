@@ -645,6 +645,15 @@ mark.hit{background:#ffe14d;color:#000;border-radius:3px;padding:0 1px;box-shado
 .card>h2 .i{width:22px;height:22px;padding:4px;border-radius:var(--r-xs);background:var(--yellow);color:#000;stroke-width:2.4}
 .card>h2 em{margin-left:auto;font-style:normal;font-weight:700;letter-spacing:.04em;color:var(--ink-3)}
 .card-note{font-size:12.5px;color:var(--ink-2);line-height:1.4;margin-bottom:6px}
+.snd-now{display:flex;align-items:center;gap:8px;margin:4px 0 10px;font-size:14px}
+.snd-now b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snd-top{display:flex;gap:8px;margin-bottom:8px}
+.snd-top input{flex:1;min-width:0;height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;background:var(--card,#fff);color:inherit}
+.snd-h{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2);margin:12px 0 4px}
+.snd-row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:none;color:inherit;font:inherit;font-size:15px;text-align:left;margin-bottom:4px}
+.snd-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snd-row i{font-style:normal;width:18px;text-align:center;color:#16a34a;font-weight:800}
+.snd-row.on{border-color:#16a34a;background:rgba(22,163,74,.08);font-weight:700}
 .ins-flash{animation:insFlash 1.4s ease-out}
 @keyframes insFlash{0%,40%{color:var(--accent-ink)}100%{color:var(--ink-2)}}
 .card .btn.block{margin-top:8px}
@@ -2301,6 +2310,8 @@ const Push = CAP ? CAP.registerPlugin('PushNotifications') : null;
 const NativeShare = CAP ? CAP.registerPlugin('Share') : null;
 const SmsSender = CAP ? CAP.registerPlugin('SmsSender') : null; // android/.../SmsSenderPlugin.java
 const Keyboard = CAP ? CAP.registerPlugin('Keyboard') : null; // @capacitor/keyboard: opens it for New dispatch
+// android/.../AlertSoundPlugin.java: pick the alert sound (APK native 3 and newer; older APKs don't have it)
+const AlertSound = CAP && CAP.isPluginAvailable && CAP.isPluginAvailable('AlertSound') ? CAP.registerPlugin('AlertSound') : null;
 
 /* ---------------- State ---------------- */
 const S = {
@@ -2949,7 +2960,10 @@ function tone(freq, start, dur, vol) {
   o.stop(start + dur + 0.05);
 }
 function playChime(kind) {
-  if (!S.settings.sound || !audioReady()) return;
+  if (!S.settings.sound) return;
+  // A sound picked in Settings > Alert sound plays for new requests while the app is open too
+  if (kind !== 'cancel' && sndPicked()) { AlertSound.play({ uri: snd.uri, ms: 6000 }).catch(() => {}); return; }
+  if (!audioReady()) return;
   const t = audioCtx.currentTime + 0.02;
   if (kind === 'cancel') { tone(660, t, 0.35, 0.5); tone(440, t + 0.22, 0.5, 0.5); return; }
   // Rising three-note chime, played twice so it's hard to miss
@@ -3081,6 +3095,62 @@ async function signOut() {
   await mainPhoneOff(); // signed out: this phone stops sending the computer's texts (Justin, 2026-12-01)
   auth.signOut();
 }
+/* ---------------- Alert sound (Settings > When the app is closed) ----------------
+   Justin, 2026-12-01: these phones don't show a Sound option for the app's alerts, so the app lists every
+   sound on the phone (its own alarm, notification sounds, alarms, ringtones) and the dispatcher picks one.
+   The APK makes a notification channel with that sound (AlertSounds.java) and points closed-app alerts at it.
+   Saved on this phone only. The same sound plays for new requests while the app is open (playChime). */
+let snd = { uri: '', title: '' }; // '' = the app's own alarm
+let sndList = null, sndOpen = false, sndQ = '';
+const sndPicked = () => !!(AlertSound && snd.uri);
+if (AlertSound) AlertSound.get().then((r) => { snd = { uri: (r && r.uri) || '', title: (r && r.title) || '' }; }).catch(() => {});
+const SND_KINDS = [['app', 'This app'], ['notification', 'Notification sounds'], ['alarm', 'Alarm sounds'], ['ringtone', 'Ringtones']];
+function sndRows() {
+  if (!sndList) return '<p class="card-note">Loading the phone’s sounds…</p>';
+  const q = sndQ.trim().toLowerCase();
+  const html = SND_KINDS.map(([k, label]) => {
+    const rows = sndList.map((x, i) => [x, i]).filter(([x]) => x.kind === k && (!q || String(x.title).toLowerCase().includes(q)));
+    if (!rows.length) return '';
+    return `<div class="snd-h">${label}</div>${rows.map(([x, i]) => {
+      const on = x.kind === 'app' ? !snd.uri : snd.uri === x.uri;
+      return `<button type="button" class="snd-row${on ? ' on' : ''}" data-act="snd-pick" data-i="${i}"><i>${on ? '✓' : ''}</i><span>${esc(x.title || 'Sound')}</span></button>`;
+    }).join('')}`;
+  }).join('');
+  return html || '<p class="card-note">No sound with that name.</p>';
+}
+function sndRedraw() { const b = $('#snd-list'); if (b) b.innerHTML = sndRows(); }
+async function openSoundPicker() {
+  if (!AlertSound) { toast('Install the newest E&C Dispatch app to pick the sound.', 'error', 7000); return; }
+  sndQ = '';
+  openSheet('Alert sound', `<p class="card-note">Tap a sound to hear it. The one with the ✓ plays for new requests, also when the app is closed. This phone only.</p>
+    <div class="snd-top"><input type="search" id="snd-q" placeholder="Search sounds" aria-label="Search sounds" autocomplete="off"><button class="btn btn-secondary" type="button" data-act="snd-stop">■ Stop</button></div>
+    <div id="snd-list">${sndRows()}</div>`, () => {
+    const q = $('#snd-q');
+    if (q) q.addEventListener('input', () => { sndQ = q.value; sndRedraw(); });
+  }, true);
+  sndOpen = true;
+  if (!sndList) {
+    try { const r = await AlertSound.list(); sndList = (r && r.sounds) || []; } catch (e) { sndList = []; toast('Couldn’t list the phone’s sounds.', 'error'); }
+    sndRedraw();
+  }
+}
+async function sndPick(i) {
+  const x = sndList && sndList[i];
+  if (!x) return;
+  AlertSound.play({ uri: x.uri, ms: 7000 }).catch(() => {});
+  const uri = x.kind === 'app' ? '' : x.uri;
+  if (uri === snd.uri) return; // already the one: just hear it again
+  try {
+    const r = await AlertSound.set({ uri, title: x.title || '' });
+    snd = { uri: (r && r.uri) || '', title: (r && r.title) || '' };
+    sndRedraw();
+    const now = $('#snd-name'); if (now) now.textContent = sndName();
+    toast(`Alert sound: ${sndName()}`, 'ok', 3000);
+  } catch (e) { toast((e && e.message) || 'Couldn’t use that sound.', 'error', 7000); }
+}
+const sndName = () => (snd.uri ? snd.title || 'Your sound' : 'E&C Dispatch alarm');
+function sndStop() { if (AlertSound) AlertSound.stop().catch(() => {}); }
+
 async function sendTestPush() {
   try {
     await db.ref(`push_tests/${S.user.uid}`).set(TS);
@@ -3258,6 +3328,7 @@ function _hideSheet() {
   if (!sheetOpen) return;
   if (ndOpen()) ndForget(); // leaving New dispatch: it starts empty next time
   sheetOpen = false;
+  if (sndOpen) { sndOpen = false; sndStop(); } // leaving Alert sound: the sound being heard stops
   if (typeof stopCustomers === 'function') stopCustomers(); // the Customers list only listens while it's open
   _hidePop();
   if (sheetResolver) { const r = sheetResolver; sheetResolver = null; r(false); }
@@ -8485,6 +8556,9 @@ function renderSettings() {
     ${CAP ? `<section class="card">
       <h2>${icon('sound')}When the app is closed</h2>
       <p class="card-note">${esc(pushInfo)} If alerts arrive late, set the app’s battery use to Unrestricted in Settings > Apps > E&C Dispatch > Battery.</p>
+      ${AlertSound ? `<div class="snd-now"><span>Alert sound:</span><b id="snd-name">${esc(sndName())}</b></div>
+      <button class="btn btn-secondary block" type="button" data-act="pick-sound" style="margin-bottom:8px">${icon('bell', 'sm')}Choose the alert sound</button>`
+    : '<p class="card-note">To pick your own alert sound, install the newest E&C Dispatch app.</p>'}
       <button class="btn btn-secondary block" type="button" data-act="test-push">${icon('send', 'sm')}Send a test alert to this phone</button>
     </section>` : ''}
     <section class="card">
@@ -8551,7 +8625,7 @@ function testAlert() {
   setTimeout(() => {
     playChime('new');
     buzz([400, 150, 400, 150, 400]);
-    if (!audioReady()) toast('Sound is blocked until you tap the page. Tap again to test.', 'error');
+    if (!audioReady() && !sndPicked()) toast('Sound is blocked until you tap the page. Tap again to test.', 'error');
     else if (!S.settings.sound) toast('Alert sound is turned off.', 'error');
     else toast('That\u2019s the new request alert.', 'ok');
   }, 120);
@@ -8686,6 +8760,9 @@ document.addEventListener('click', async (e) => {
     case 'undo': if (await confirmSheet('Move back to the queue?', 'Use this if it was sent by mistake. The customer was already told it was dispatched.', 'Move back')) undoDispatch(id); break;
     case 'test-alert': testAlert(); break;
     case 'test-push': sendTestPush(); break;
+    case 'pick-sound': openSoundPicker(); break;
+    case 'snd-pick': sndPick(+el.dataset.i); break;
+    case 'snd-stop': sndStop(); break;
     case 'new-dispatch': openNewDispatch(); break;
     case 'nd-pick': ndPick(el.dataset.leg, +el.dataset.i); break;
     case 'nd-x': ndOpenX(el.dataset.x); break;

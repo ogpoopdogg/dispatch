@@ -43,6 +43,31 @@ public class MainPhoneMessagingService extends MessagingService {
     private static final String ACTION_SENT = "com.eandc.dispatch.RELAY_SENT.";
     private static final AtomicInteger nextId = new AtomicInteger((int) (System.currentTimeMillis() & 0xFFFFF) * 16 + 7);
 
+    // Where Firebase keeps an alert's channel (new and old spellings)
+    private static final String[] CHANNEL_KEYS = { "gcm.n.android_channel_id", "gcm.notification.android_channel_id" };
+
+    /**
+     * Alerts with the app closed are shown by Firebase itself, on the channel the Cloud Function names
+     * (the app's own). If a sound was picked in Settings, point the alert at that sound's channel first.
+     */
+    @Override
+    public void handleIntent(Intent intent) {
+        try {
+            if (intent != null) {
+                String want = null;
+                for (String k : CHANNEL_KEYS) {
+                    String ch = intent.getStringExtra(k);
+                    if (!MainActivity.ALERT_CHANNEL_ID.equals(ch)) continue;
+                    if (want == null) want = AlertSounds.channelId(this);
+                    if (!want.equals(ch)) intent.putExtra(k, want);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Alert sound: kept the app's own channel: " + e.getMessage());
+        }
+        super.handleIntent(intent);
+    }
+
     @Override
     public void onMessageReceived(@NonNull RemoteMessage msg) {
         Map<String, String> d = msg.getData();

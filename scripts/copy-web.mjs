@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 const OUT = 'www';
 // Raise NATIVE_API by 1 whenever a change needs a new APK (anything in android/, a new Capacitor
 // plugin, a new permission). Phones then keep their current screens until the new APK is installed.
-const NATIVE_API = 2;
+const NATIVE_API = 3;
 const BUILD = Number(process.env.GITHUB_RUN_NUMBER || 0);
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
