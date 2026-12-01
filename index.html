@@ -807,6 +807,17 @@ body.no-scroll .toasts{bottom:auto;top:calc(var(--safe-t) + 8px)}
 .ac-item small{display:block;font-size:12.5px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ac-item:hover,.ac-item.on{background:var(--surface-3)}
 .ac-item:active{background:var(--yellow-soft)}
+/* Computer (wide screen): New dispatch sits on the left and the suggestions get the whole right side,
+   top to bottom, best match first (2026-12-01 Justin: only about 2 showed above the box) */
+@media (min-width:1100px){
+  #sheet.ndv{justify-content:flex-start;padding-left:16px}
+  .ac-list.side{flex-direction:column;max-height:none;padding:0 4px 4px;border-radius:var(--r-lg);animation:fadeIn var(--t) var(--out)}
+  .ac-list.side .ac-head{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:8px;margin:0 -4px 4px;padding:10px 14px 8px;background:var(--surface);border-bottom:1px solid var(--line);font-size:13px;font-weight:800;color:var(--ink)}
+  .ac-list.side .ac-head small{margin-left:auto;font-size:12px;font-weight:600;color:var(--ink-3)}
+  .ac-list.side .ac-head kbd{display:inline-block;min-width:18px;padding:0 4px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:4px;font:inherit;font-size:11px;text-align:center;color:var(--ink-2)}
+  .ac-list.side .ac-item{padding:9px 12px}
+  .ac-list.side .ac-item.on{background:var(--yellow-soft);box-shadow:inset 3px 0 0 var(--yellow)}
+}
 .ac-new{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink-2);padding:6px 6px 6px 10px;border-bottom:1px solid var(--line);margin-bottom:2px}
 .ac-new .grow{flex:1;min-width:0}
 .ac-new small{display:block;font-size:12px;color:var(--ink-3)}
@@ -6461,8 +6472,9 @@ function ndMatches(q) {
   const co = coBooks.list.map((e) => Object.assign({ score: hit(e.name), src: 'company' }, e))
     .filter((x) => x.score && !S.lookup[lookupKey(x.name)] && !seen.has(`${x.name}|${x.address}`.toLowerCase()) && seen.add(`${x.name}|${x.address}`.toLowerCase()))
     .sort(order);
-  const top = saved.slice(0, 8 - Math.min(3, co.length));
-  return top.concat(co.slice(0, 8 - top.length));
+  const max = ndSide() ? 40 : 8; // the computer's side list has room for many more
+  const top = saved.slice(0, max - Math.min(3, co.length));
+  return top.concat(co.slice(0, max - top.length));
 }
 function ndSuggest(k) {
   const list = $(`#nd-${k}-ac`);
@@ -6475,7 +6487,9 @@ function ndSuggest(k) {
     const i = name.toLowerCase().indexOf(q.trim().toLowerCase());
     return i < 0 ? esc(name) : `${esc(name.slice(0, i))}<mark>${esc(name.slice(i, i + q.trim().length))}</mark>${esc(name.slice(i + q.trim().length))}`;
   };
-  list.innerHTML = found.map((x, i) => {
+  const side = ndSide();
+  list.classList.toggle('side', side);
+  list.innerHTML = (side ? `<div class="ac-head" role="presentation">${k === 'pickup' ? 'Pickup' : 'Delivery'} customers <small>${found.length} found · <kbd>↑</kbd> <kbd>↓</kbd> to move, <kbd>Enter</kbd> to pick</small></div>` : '') + found.map((x, i) => {
     const c = x.src === 'saved' ? S.lookup[x.name] || {} : x;
     const where = [c.address, c.city].filter(Boolean).join(', ') || 'No address saved';
     return `<button class="ac-item${i === 0 ? ' on' : ''}${x.src === 'company' ? ' co' : ''}" type="button" role="option" id="nd-${k}-opt-${i}" aria-selected="${i === 0}" data-act="nd-pick" data-leg="${k}" data-i="${i}"><b>${hl(x.name)}</b><small>${x.src === 'company' ? `<em>${esc(x.company || 'Customer')}’s contact</em> · ` : ''}${esc(where)}</small></button>`;
@@ -6484,13 +6498,30 @@ function ndSuggest(k) {
   list.hidden = false;
   comboState(k);
   ndPlaceSuggest(k);
-  if (was) list.scrollTop = list.scrollHeight;
+  if (was) list.scrollTop = side ? 0 : list.scrollHeight;
 }
+// Computer (wide screen): the list goes on the right of the New dispatch card instead of above the box
+function ndSide() { return !!(window.matchMedia && matchMedia('(min-width:1100px)').matches); }
 // The list sits above the name box (best match nearest the thumb) and can use the dimmed space up top
 function ndPlaceSuggest(k) {
   const list = $(`#nd-${k}-ac`);
   const input = $(`#nd-${k}-name`);
   if (!list || list.hidden || !input) return;
+  if (ndSide() && list.classList.contains('side')) {
+    const sh = input.closest('.sheet').getBoundingClientRect();
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    const want = { left: sh.right + 12, top: Math.max(8, sh.top), width: Math.min(720, vw - sh.right - 28) };
+    want.height = Math.min(sh.bottom, vh) - want.top - 8;
+    Object.assign(list.style, { left: `${want.left}px`, top: `${want.top}px`, width: `${want.width}px`, height: `${want.height}px`, bottom: 'auto', maxHeight: 'none' });
+    // The card is moved with a transform, which makes 'fixed' count from the card: correct by what is measured
+    const got = list.getBoundingClientRect();
+    if (Math.abs(got.left - want.left) > 0.5 || Math.abs(got.top - want.top) > 0.5) {
+      list.style.left = `${want.left * 2 - got.left}px`;
+      list.style.top = `${want.top * 2 - got.top}px`;
+    }
+    return;
+  }
+  list.style.top = ''; list.style.height = '';
   const r = input.getBoundingClientRect();
   const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-t')) || 0;
   list.style.left = `${r.left}px`;
@@ -7739,6 +7770,7 @@ document.addEventListener('keydown', (e) => {
     let i = items.findIndex((b) => b.classList.contains('on'));
     i = (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
     items.forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', String(j === i)); });
+    items[i].scrollIntoView({ block: 'nearest' });
     comboState(t.dataset.ndName);
   } else if (e.key === 'Escape' && items.length) { e.stopPropagation(); ndHideSuggest(t.dataset.ndName); }
 }, true);
