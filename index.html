@@ -2048,6 +2048,15 @@ body.layer-up .tab[data-tab=done][aria-current=page] .i{color:var(--ok)}
 body.layer-up .tab[data-tab=today][aria-current=page] .i{color:#7c3aed}
 body.layer-up .tab[data-tab=map][aria-current=page] .i{color:#0d9488}
 body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,#7048e8)}
+/* Manual dispatch: Group Chat and Dispatch stacked on the left, Send to driver big on the right (Justin picked mockup 2).
+   Dispatch files the job as dispatched with no driver text; history calls it Manual. */
+.job-stack{display:flex;flex-direction:column;gap:5px;flex:0 0 42%;min-width:0}
+.job .job-actions .job-stack .btn,.nd-pair .job-stack .btn{width:100%;min-height:34px;height:auto;flex:1 1 0;font-size:14px;padding:0 8px;border-radius:10px}
+.btn-manual{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:800}
+.btn-manual .i{width:15px;height:15px}
+.btn-manual:active{transform:scale(.98)}
+.job .job-actions .job-stack + .btn-primary{min-height:73px}
+.nd-pair.has-stack{display:flex;gap:6px}.nd-pair.has-stack .btn-primary{flex:1 1 0;min-height:73px}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0"/></symbol>
@@ -3725,7 +3734,9 @@ function sendButtons(id, block) {
     : `<button class="btn btn-primary${block ? ' block' : ''}" type="button" data-act="dispatch" data-id="${esc(id)}">${icon('users', 'sm')}Group Chat</button>`;
 }
 // Group Chat (share menu: pick the group from the top row) next to Send to driver
-const groupChatButton = (id) => (hasDrivers() ? `<button class="btn btn-secondary" type="button" data-act="dispatch" data-id="${esc(id)}">${icon('users', 'sm')}Group Chat</button>` : '');
+const groupChatButton = (id) => (hasDrivers() ? `<span class="job-stack"><button class="btn btn-secondary" type="button" data-act="dispatch" data-id="${esc(id)}">${icon('users', 'sm')}Group Chat</button>${manualButton(`data-act="manual-dispatch" data-id="${esc(id)}"`)}</span>` : '');
+// Dispatch with no driver text (the job was handled in the Group Chat): leaves the queue like Send to driver. History says Manual.
+const manualButton = (attrs) => `<button class="btn btn-manual" type="button" ${attrs} aria-label="Dispatch without texting a driver">${icon('check', 'sm')}Dispatch</button>`;
 const shownCards = new Set();
 const openCards = new Set(); // cards showing their text (tapped "Text")
 let enterIdx = 0;
@@ -3964,7 +3975,7 @@ function renderCustHistory() {
   const sent = n('dispatched'), cancelled = n('cancelled'), waiting = n('new') + n('seen');
   const row = ([id, r]) => {
     const k = statusKey(r);
-    const st = k === 'dispatched' ? `Sent${r.dispatched_to ? ` to ${esc(r.dispatched_to)}` : ''}` : esc(STATUS_SHORT[k]);
+    const st = k === 'dispatched' ? `Sent${r.dispatched_to ? ` to ${esc(r.dispatched_to)}` : ' · Manual'}` : esc(STATUS_SHORT[k]);
     return `<button class="ch-row" type="button" data-act="details" data-id="${esc(id)}">
       <span class="ch-top"><b class="ch-no">#${esc(r.ref_no || '?')}</b><span class="ch-when">${esc(fmtDateTime(r.created_at))}</span><span class="ch-st ${k}">${st}</span></span>
       <span class="ch-route">${esc(routeLabel(r) || 'No addresses')}</span>
@@ -4244,7 +4255,7 @@ function renderScheduled() {
 function doneRow({ id, r, t, kind }) {
   const by = (e) => (e ? ` · ${esc(e.split('@')[0])}` : '');
   const who = kind === 'done'
-    ? `<b>Dispatched</b>${r.dispatched_to ? ` to ${esc(r.dispatched_to)}` : ''}${by(r.dispatched_by_email)}`
+    ? `<b>Dispatched</b>${r.dispatched_to ? ` to ${esc(r.dispatched_to)}` : ' · Manual'}${by(r.dispatched_by_email)}`
     : kind === 'removed' ? `<b>${STATUS_WORDS.removed}</b>${by(r.removed_by_email)}`
       : `<b>${STATUS_WORDS.cancelled}</b> by the customer`;
   return `<button class="row ${kind}" type="button" data-act="details" data-id="${esc(id)}">
@@ -4437,7 +4448,7 @@ async function markRequestDispatched(id, r, to, after) {
   const c = await claimJob(id, r, to);
   if (c.s === 'gone') { renderAll(); toast(`${goneText(c.v, r.ref_no)}${after || ' Nothing was sent.'}`, 'error', 12000); return false; }
   if (c.s === 'changed') { renderAll(); toast(`#${r.ref_no} was just changed by the customer.${after || ' Nothing was sent.'} Check the new details, then send it again.`, 'error', 12000); return false; }
-  showSent(to ? `Sent to ${to}` : 'Dispatched');
+  showSent(to ? `Sent to ${to}` : 'Dispatched · Manual');
   if (c.s === 'offline') toast(`No internet. #${r.ref_no} is saved on this phone and goes into Done when the internet is back.`, 'info', 7000);
   await anim;
   return true;
@@ -4690,6 +4701,17 @@ function readyToSend(id) {
   if (!db || !S.user) { toast('Still connecting. Try again in a moment.', 'info'); return null; }
   return r;
 }
+// Dispatch with no text: the job leaves the queue and the customer sees "Dispatched to a driver", like Send to driver
+async function manualDispatch(id) {
+  if (sendingIds.has(id)) return;
+  const r = readyToSend(id);
+  if (!r) return;
+  sendingIds.add(id);
+  const ok = await markRequestDispatched(id, r, null, ' Nothing was dispatched.').catch(() => false);
+  sendingIds.delete(id);
+  if (ok) manualUndo(id, r.ref_no);
+}
+const manualUndo = (id, no) => toast(`${no ? `#${no} ` : ''}dispatched · Manual`, 'info', 8000, { label: 'Undo', run: () => undoDispatch(id) });
 function pickDriver(id) {
   const r = S.pending[id];
   if (!r) return;
@@ -4974,6 +4996,7 @@ async function undoDispatch(id) {
   const r = doneReq(id);
   if (r) acked.add(alertKey(id, r)); // already seen; don't sound the alarm again when it returns to the queue
   shownCards.delete(id);
+  outboxDrop(`m:${id}`); // still waiting for the internet: it must not be marked sent later
   try {
     await db.ref(`requests/${id}`).update({ status: 'new', dispatched_at: null, dispatched_to: null, dispatched_by: null, dispatched_by_email: null });
     if (S.more && S.more.items[id]) { delete S.more.items[id]; renderDone(); }
@@ -5058,7 +5081,7 @@ function openDetails(id, refresh) {
     <dl class="dl">
       <dt>Customer</dt><dd><b>${esc(r.company_name)}</b>${rb.name ? `<small>${esc(rb.name)}</small>` : ''}${rb.phone || rb.email ? `<span class="dl-links">${rb.phone ? `<a href="tel:${esc(phoneDigits(rb.phone))}">${esc(formatPhone(rb.phone))}</a>` : ''}${rb.email ? `<a href="mailto:${esc(rb.email)}">${esc(rb.email)}</a>` : ''}</span>` : ''}</dd>
       ${kind === 'pending' ? `<dt>Status</dt><dd><span class="chip${r.seen_at ? ' ok' : ''}">${esc(STATUS_WORDS[statusKey(r)])}</span>${r.source === 'dispatcher' ? '<small>Made in this app</small>' : `<small>${r.seen_at ? `The customer sees \u201cSeen by dispatch\u201d since ${esc(fmtTime(r.seen_at))}` : 'The customer sees \u201cWaiting for dispatch\u201d'}</small>`}</dd>` : ''}
-      ${kind === 'done' ? `<dt>Status</dt><dd><span class="chip ok">Dispatched</span><small>${esc(fmtDateTime(r.dispatched_at))}${r.dispatched_to ? ` to ${esc(r.dispatched_to)}` : ''}${r.dispatched_by_email ? ` by ${esc(r.dispatched_by_email)}` : ''}</small></dd>` : ''}
+      ${kind === 'done' ? `<dt>Status</dt><dd><span class="chip ok">Dispatched</span><small>${esc(fmtDateTime(r.dispatched_at))}${r.dispatched_to ? ` to ${esc(r.dispatched_to)}` : ' · Manual'}${r.dispatched_by_email ? ` by ${esc(r.dispatched_by_email)}` : ''}</small></dd>` : ''}
       ${kind === 'cancelled' ? `<dt>Status</dt><dd><span class="chip bad">Cancelled</span><small>By the customer ${esc(fmtDateTime(r.cancelled_at))}</small></dd>` : ''}
       ${kind === 'removed' ? `<dt>Status</dt><dd><span class="chip gone">Removed</span><small>From the queue ${esc(fmtDateTime(r.removed_at))}${r.removed_by_email ? ` by ${esc(r.removed_by_email)}` : ''}. Not dispatched.</small></dd>` : ''}
       <dt>Submitted</dt><dd>${esc(fmtDateTime(r.created_at))}${r.updated_at ? `<small>Changed ${esc(fmtDateTime(r.updated_at))}${changedText(id, r) ? `: ${esc(changedText(id, r))}` : ''}</small>` : ''}</dd>
@@ -5747,7 +5770,7 @@ const customerOf = (r) => (r.source === 'dispatcher' || r.company_id === 'dispat
 function boardGroups() {
   const by = {};
   boardRows().forEach(([id, r]) => {
-    const k = boardView === 'driver' ? (r.dispatched_to || 'No driver named (Group Chat)') : customerOf(r);
+    const k = boardView === 'driver' ? (r.dispatched_to || 'Manual') : customerOf(r);
     (by[k] = by[k] || []).push([id, r]);
   });
   return Object.entries(by).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
@@ -5779,7 +5802,7 @@ function boardCopy() {
   const day = new Date(); if (boardDay === 'yesterday') day.setDate(day.getDate() - 1);
   const rows = boardRows();
   const count = (keyOf) => { const m = {}; rows.forEach(([, r]) => { const k = keyOf(r); m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}: ${n}`).join('\n'); };
-  const text = `E&C dispatched jobs, ${day.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}\nTotal: ${rows.length}\n\nBy driver\n${count((r) => r.dispatched_to || 'No driver named')}\n\nBy customer\n${count(customerOf)}`;
+  const text = `E&C dispatched jobs, ${day.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}\nTotal: ${rows.length}\n\nBy driver\n${count((r) => r.dispatched_to || 'Manual')}\n\nBy customer\n${count(customerOf)}`;
   const ok = copySync(text);
   toast(ok ? 'Counts copied. Paste them anywhere.' : 'Couldn’t copy on this phone.', ok ? 'ok' : 'error');
 }
@@ -6029,7 +6052,7 @@ const TD = { drv: '', q: '' }; // Today filter: driver name ('' = all) and searc
 // Each driver keeps one colour (from their name), so the tags are easy to follow down the list
 const TD_COLS = ['#7c3aed', '#0d9488', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#b45309', '#0891b2', '#9333ea', '#dc2626'];
 function tdColor(name) {
-  if (!name || name === 'Group Chat') return '#6b7280';
+  if (!name || name === 'Manual') return '#6b7280';
   let h = 0;
   for (const c of String(name).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return TD_COLS[h % TD_COLS.length];
@@ -6049,7 +6072,7 @@ function renderToday() {
   const day = tdDay === 'range' && tdRange ? tdRangeLabel(tdRange) : tdDay === 'today' ? 'today' : 'yesterday';
   $('#td-sub').textContent = `${rows.length} sent ${tdDay === 'range' ? `on ${day}` : day}`;
   rows = rows.slice().sort((x, y) => (x[1].dispatched_at || 0) - (y[1].dispatched_at || 0));
-  const who = (r) => r.dispatched_to || 'Group Chat';
+  const who = (r) => r.dispatched_to || 'Manual';
   // Driver dropdown: every driver on these days, with how many each got
   const counts = {};
   rows.forEach(([, r]) => { counts[who(r)] = (counts[who(r)] || 0) + 1; });
@@ -6600,7 +6623,7 @@ function ndUpdate(force) {
   ndMode = mode;
   $('#nd-main').innerHTML = ndLater()
     ? `<button class="btn btn-primary nd-big" type="button" data-act="nd-save">${icon('calendar', 'sm')}${ND.date ? `Schedule for ${esc(fmtDay(ND.date))}` : 'Pick a day'}</button>`
-    : `<span class="nd-pair"><button class="btn btn-secondary nd-big" type="button" data-act="nd-group">${icon('users', 'sm')}Group Chat</button><button class="btn btn-primary nd-big" type="button" data-act="nd-pick-driver"><span class="em" aria-hidden="true">💬</span>Send to driver</button></span>`;
+    : `<span class="nd-pair has-stack"><span class="job-stack"><button class="btn btn-secondary nd-big" type="button" data-act="nd-group">${icon('users', 'sm')}Group Chat</button>${manualButton('data-act="nd-manual"')}</span><button class="btn btn-primary nd-big" type="button" data-act="nd-pick-driver"><span class="em" aria-hidden="true">💬</span>Send to driver</button></span>`;
 }
 /* One leg: a grey line for an address that's known, the address boxes when one is needed
    (a new customer, Change, or something missing), and "Save this one?" when it differs from the saved one.
@@ -6979,7 +7002,7 @@ const deniedMsg = (err) => (/permission[_ ]denied/i.test(String((err && (err.cod
 // Close the form, celebrate, and file it under Done. Resolves with the saved job, or null.
 function ndSent(r, to, text) {
   if (popOpen && history.state && history.state.pop) { _hidePop(); history.go(-2); } else closeSheet();
-  showSent(to ? `Sent to ${to}` : 'Dispatched');
+  showSent(to ? `Sent to ${to}` : 'Dispatched · Manual');
   clearDraft();
   const e = outboxAdd({ k: 'new', key: db.ref('requests').push().key, r, status: 'dispatched', to: to || null, text: text || null, uid: S.user.uid, email: S.user.email || null });
   const later = { id: e.key, ref_no: null, queued: e };
@@ -7014,6 +7037,13 @@ function ndSendGroup() {
    Vehicles (closest to the pickup first) over a live map, then the drivers. The map only shows
    where everyone is: a text goes out only by holding a driver's button until its ring fills. */
 let popOpen = false;
+// New dispatch: made and filed straight in Done, no text to anyone (Manual)
+function ndManual() {
+  const r = ndValid();
+  if (!r) return;
+  const text = ndFinal(r);
+  ndSent(r, null, ndEdited() ? text : null).then((job) => { if (job && job.id && job.ref_no && !job.queued) manualUndo(job.id, job.ref_no); }).catch(() => { /* ndSent says what went wrong */ });
+}
 function ndPickDriver() {
   const r = ndValid();
   if (!r) return;
@@ -8511,7 +8541,7 @@ async function renderReport() {
 const csvCell = (v) => { const t = String(v == null ? '' : v); return /[",\n\r]/.test(t) || /^[=+\-@]/.test(t) ? `"${t.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : t; };
 function reportCsv(rows) {
   const head = ['Pickup #', 'Sent', 'Customer', 'Requested by', 'Status', 'Dispatched', 'Driver', 'When', 'Payment', 'Pickup name', 'Pickup address', 'Delivery name', 'Delivery address', 'Items', 'PO / ref', 'Driver notes'];
-  const lines = rows.map((r) => [r.ref_no, fmtDateTime(r.created_at), customerOf(r), (r.requested_by && r.requested_by.name) || '', r.status, r.dispatched_at ? fmtDateTime(r.dispatched_at) : '', r.dispatched_to || '',
+  const lines = rows.map((r) => [r.ref_no, fmtDateTime(r.created_at), customerOf(r), (r.requested_by && r.requested_by.name) || '', r.status, r.dispatched_at ? fmtDateTime(r.dispatched_at) : '', r.dispatched_to || (r.status === 'dispatched' ? 'Manual' : ''),
     r.when === 'scheduled' && r.scheduled_for ? r.scheduled_for : 'ASAP', r.payment === 'collect' ? 'Collect' : 'Prepaid', (r.pickup && r.pickup.name) || '', (r.pickup && r.pickup.address) || '',
     (r.delivery && r.delivery.name) || '', (r.delivery && r.delivery.address) || '', [r.items_text, r.item_details].filter(Boolean).join('; '), r.po || '', r.notes || ''].map(csvCell).join(','));
   return [head.join(','), ...lines].join('\r\n');
@@ -8703,6 +8733,7 @@ document.addEventListener('click', async (e) => {
     case 'sheet-close': closeSheet(); break;
     case 'dispatch': if (sheetOpen) _hideSheet(); dispatch(id); break;
     case 'pick-driver': pickDriver(id); break;
+    case 'manual-dispatch': if (sheetOpen) _hideSheet(); manualDispatch(id); break;
     case 'resend-driver': resendDriver(id); break;
     case 'reset-edit': setEdit(id, null); break;
     case 'te-mic': teMic(el); break;
@@ -8827,6 +8858,7 @@ document.addEventListener('click', async (e) => {
     case 'nd-del-item': ND.items.splice(+el.dataset.i, 1); ndRenderItems(); ndUpdate(); break;
     case 'nd-group': ndX = ''; ndSendGroup(); break;
     case 'nd-pick-driver': ndPickDriver(); break;
+    case 'nd-manual': ndX = ''; ndManual(); break;
     case 'nd-pop-close': closePop(); break;
     case 'sp-full': spFull(!$('.sp-card').classList.contains('mapfull')); break;
     case 'sp-fvan': spShowDriver(el.dataset.driver, el.dataset.van); break;
