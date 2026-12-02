@@ -2691,6 +2691,7 @@ function seenNeed(r) {
 const seenByAll = (r) => !!(r && typeof r.seen_at === 'number' && r.seen_at >= seenNeed(r));
 const isAcked = (id, r) => acked.has(alertKey(id, r)) || seenByAll(r);
 const unacked = () => Object.entries(S.pending).filter(([id, r]) => !isAcked(id, r));
+const unackedNow = () => unacked().filter(([, r]) => !isFuture(r)); // not opened yet and in the queue (not booked for a later day)
 function ack(id) { markSeen(id); clearAlert(`request-${id}`); const r = S.pending[id]; if (!r || acked.has(alertKey(id, r))) return; acked.add(alertKey(id, r)); saveAcked(); refreshAlarm(); renderAll(); }
 
 /* ---------------- Edited dispatch text (kept for DONE_DAYS) ----------------
@@ -3203,7 +3204,9 @@ function refreshAlarm() {
       list.length === 1 ? `${first.company_name || ''}: ${forText(first)}` : 'Open E&C Dispatch to see them.');
   }
   if (!alarmTimer) { // repeats are always on (loadSettings)
-    alarmTimer = setInterval(() => { if (unacked().length && workingNow()) { playChime('new'); buzz([300, 150, 300]); } }, REPEAT_ALARM_MS);
+    // Only jobs in the queue repeat. One booked for a later day chimes once (new or changed), then waits quietly
+    // in Scheduled until its day, when it moves to the queue and rings again (Justin, 2026-12-02).
+    alarmTimer = setInterval(() => { if (unackedNow().length && workingNow()) { playChime('new'); buzz([300, 150, 300]); } }, REPEAT_ALARM_MS);
   }
   if (!titleTimer) {
     let on = false;
