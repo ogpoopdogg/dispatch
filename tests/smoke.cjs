@@ -1762,6 +1762,45 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pw2.errors, []);
       await pg.close();
     }
+    // Dispatch (Manual): a job handled in the Group Chat leaves the queue like Send to driver, with no text to anyone
+    {
+      const pm = await open(browser, base, { user: STAFF, data: DATA });
+      const pg = pm.page;
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.click('#queue-list .qrow[data-id=r1]');
+      await pg.waitForSelector('#queue-list .job.full[data-id=r1]');
+      assert.deepStrictEqual(await pg.evaluate(() => [...document.querySelectorAll('#queue-list .job-actions .job-stack .btn')].map((b) => b.textContent.trim())), ['Group Chat', 'Dispatch'], 'Group Chat and Dispatch stacked on the left');
+      const box = await pg.evaluate(() => { const s = document.querySelector('#queue-list .job-stack').getBoundingClientRect(); const p = document.querySelector('#queue-list .job-actions [data-act=pick-driver]').getBoundingClientRect(); return { sl: s.left, pl: p.left, sh: s.height, ph: p.height, pw: p.width, sw: s.width }; });
+      assert.ok(box.sl < box.pl && box.pw > box.sw && Math.abs(box.sh - box.ph) < 2, 'Send to driver big on the right, as tall as the stack ' + JSON.stringify(box));
+      await shot(pg, 'manual-card');
+      await pg.click('#queue-list [data-act=manual-dispatch]');
+      await pg.waitForFunction(() => window.__fakeDb.get('requests/r1/status') === 'dispatched');
+      const r1 = await pg.evaluate(() => window.__fakeDb.get('requests/r1'));
+      assert.strictEqual(r1.dispatched_to, null, 'no driver');
+      assert.strictEqual(r1.dispatched_by_email, 'dana@ec.com', 'who tapped it');
+      assert.ok(r1.dispatched_at > 0);
+      await pg.waitForSelector('.toast:has-text("#1201 dispatched · Manual") button:has-text("Undo")');
+      await pg.click('.toast:has-text("#1201 dispatched · Manual") button');
+      await pg.waitForFunction(() => window.__fakeDb.get('requests/r1/status') === 'new');
+      await pg.waitForSelector('#queue-list .qrow[data-id=r1]');
+      // Again, then it shows as Manual in Today and Done
+      await pg.click('#queue-list .qrow[data-id=r1]');
+      await pg.waitForSelector('#queue-list .job.full[data-id=r1]');
+      await pg.click('#queue-list [data-act=manual-dispatch]');
+      await pg.waitForFunction(() => window.__fakeDb.get('requests/r1/status') === 'dispatched');
+      await pg.click('.tabbar [data-tab=today]');
+      await pg.waitForSelector('#panel-today:not([hidden]) .td-row');
+      assert.ok((await pg.evaluate(() => [...document.querySelectorAll('.td-row .td-chip')].map((b) => b.textContent))).includes('Manual'), 'Today tag says Manual');
+      await pg.click('.tabbar [data-tab=done]');
+      await pg.waitForFunction(() => !document.getElementById('panel-done').hidden);
+      await pg.waitForFunction(() => /Dispatched · Manual/.test(document.getElementById('panel-done').textContent));
+      // New dispatch: Dispatch under Group Chat too
+      await pg.evaluate(() => openNewDispatch());
+      await pg.waitForSelector('[data-act=nd-manual]');
+      assert.ok(await pg.evaluate(() => !!document.querySelector('.nd-pair .job-stack [data-act=nd-group] + [data-act=nd-manual]')), 'Group Chat over Dispatch in New dispatch');
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
     console.log('dispatch smoke test passed');
   } finally {
     await browser.close();
