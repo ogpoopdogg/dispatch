@@ -1762,31 +1762,31 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pw2.errors, []);
       await pg.close();
     }
-    // Dispatch (Manual): a job handled in the Group Chat leaves the queue like Send to driver, with no text to anyone
+    // Group Chat = dispatched: posting a job to the group sends it like Send to driver (Done / Today, Manual), with Undo
     {
       const pm = await open(browser, base, { user: STAFF, data: DATA });
       const pg = pm.page;
       await pg.waitForSelector('#view-app:not([hidden]) .qrow');
       await pg.click('#queue-list .qrow[data-id=r1]');
       await pg.waitForSelector('#queue-list .job.full[data-id=r1]');
-      assert.deepStrictEqual(await pg.evaluate(() => [...document.querySelectorAll('#queue-list .job-actions .job-stack .btn')].map((b) => b.textContent.trim())), ['Group Chat', 'Dispatch'], 'Group Chat and Dispatch stacked on the left');
-      const box = await pg.evaluate(() => { const s = document.querySelector('#queue-list .job-stack').getBoundingClientRect(); const p = document.querySelector('#queue-list .job-actions [data-act=pick-driver]').getBoundingClientRect(); return { sl: s.left, pl: p.left, sh: s.height, ph: p.height, pw: p.width, sw: s.width }; });
-      assert.ok(box.sl < box.pl && box.pw > box.sw && Math.abs(box.sh - box.ph) < 2, 'Send to driver big on the right, as tall as the stack ' + JSON.stringify(box));
-      await shot(pg, 'manual-card');
-      await pg.click('#queue-list [data-act=manual-dispatch]');
+      assert.deepStrictEqual(await pg.evaluate(() => [...document.querySelectorAll('#queue-list .job-actions .btn')].map((b) => b.textContent.trim())), ['Group Chat', '💬Send to driver'], 'no Dispatch button: Group Chat and Send to driver only');
+      await shot(pg, 'group-card');
+      await pg.evaluate(() => { window.__launched = null; window.launch = (u) => { window.__launched = u; }; });
+      await pg.click('#queue-list .job-actions [data-act=dispatch]');
       await pg.waitForFunction(() => window.__fakeDb.get('requests/r1/status') === 'dispatched');
+      assert.match(await pg.evaluate(() => window.__launched), /^sms:\?body=/, 'Messages opens with the text');
       const r1 = await pg.evaluate(() => window.__fakeDb.get('requests/r1'));
       assert.strictEqual(r1.dispatched_to, null, 'no driver');
       assert.strictEqual(r1.dispatched_by_email, 'dana@ec.com', 'who tapped it');
-      assert.ok(r1.dispatched_at > 0);
-      await pg.waitForSelector('.toast:has-text("#1201 dispatched · Manual") button:has-text("Undo")');
-      await pg.click('.toast:has-text("#1201 dispatched · Manual") button');
+      assert.ok(r1.dispatched_at > 0, 'dispatched_at set, so the customer sees Dispatched to a driver');
+      await pg.waitForSelector('.toast:has-text("#1201 sent to Group Chat") button:has-text("Undo")');
+      await pg.click('.toast:has-text("#1201 sent to Group Chat") button');
       await pg.waitForFunction(() => window.__fakeDb.get('requests/r1/status') === 'new');
       await pg.waitForSelector('#queue-list .qrow[data-id=r1]');
-      // Again, then it shows as Manual in Today and Done
+      // Again, then it shows as Manual in Today and Done, and can still be sent to a driver from Done
       await pg.click('#queue-list .qrow[data-id=r1]');
       await pg.waitForSelector('#queue-list .job.full[data-id=r1]');
-      await pg.click('#queue-list [data-act=manual-dispatch]');
+      await pg.click('#queue-list .job-actions [data-act=dispatch]');
       await pg.waitForFunction(() => window.__fakeDb.get('requests/r1/status') === 'dispatched');
       await pg.click('.tabbar [data-tab=today]');
       await pg.waitForSelector('#panel-today:not([hidden]) .td-row');
@@ -1794,10 +1794,24 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('.tabbar [data-tab=done]');
       await pg.waitForFunction(() => !document.getElementById('panel-done').hidden);
       await pg.waitForFunction(() => /Dispatched · Manual/.test(document.getElementById('panel-done').textContent));
-      // New dispatch: Dispatch under Group Chat too
+      await pg.evaluate(() => openDetails('r1'));
+      await pg.waitForSelector('#sheet [data-act=resend-driver]');
+      await pg.waitForSelector('#sheet [data-act=recopy]');
+      // New dispatch: Group Chat and Send to driver, no Dispatch button
+      await pg.evaluate(() => closeSheet());
+      await pg.waitForFunction(() => !sheetOpen);
+      await pg.waitForTimeout(600);
       await pg.evaluate(() => openNewDispatch());
-      await pg.waitForSelector('[data-act=nd-manual]');
-      assert.ok(await pg.evaluate(() => !!document.querySelector('.nd-pair .job-stack [data-act=nd-group] + [data-act=nd-manual]')), 'Group Chat over Dispatch in New dispatch');
+      await pg.waitForFunction(() => !!ND);
+      await pg.waitForSelector('[data-act=nd-group]');
+      assert.deepStrictEqual(await pg.evaluate(() => [...document.querySelectorAll('#nd-main .btn')].map((b) => b.dataset.act)), ['nd-group', 'nd-pick-driver']);
+      // Group Chat from New dispatch: Messages opens with the text and the job is filed in Done, no driver
+      await pg.evaluate(() => { window.__launched = null; window.launch = (u) => { window.__launched = u; }; const leg = (n) => ({ name: n, address: '12 Main St', city: 'Brandon', lat: null, lng: null, ok: true, from: 'company' }); ND.pickup = leg('Acme Supply'); ND.delivery = leg('Smith Co'); ndUpdate(true); });
+      await pg.click('#nd-main [data-act=nd-group]');
+      await pg.waitForFunction(() => Object.values(__fakeDb.get('requests')).some((r) => r.source === 'dispatcher' && r.status === 'dispatched' && !r.dispatched_to && r.dispatched_at > 0));
+      assert.match(await pg.evaluate(() => window.__launched), /^sms:\?body=/);
+      assert.strictEqual(await pg.evaluate(() => sheetOpen), false, 'the form closed');
+      await pg.waitForSelector('.toast:has-text("sent to Group Chat") button:has-text("Undo")');
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }

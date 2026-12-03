@@ -2048,15 +2048,6 @@ body.layer-up .tab[data-tab=done][aria-current=page] .i{color:var(--ok)}
 body.layer-up .tab[data-tab=today][aria-current=page] .i{color:#7c3aed}
 body.layer-up .tab[data-tab=map][aria-current=page] .i{color:#0d9488}
 body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,#7048e8)}
-/* Manual dispatch: Group Chat and Dispatch stacked on the left, Send to driver big on the right (Justin picked mockup 2).
-   Dispatch files the job as dispatched with no driver text; history calls it Manual. */
-.job-stack{display:flex;flex-direction:column;gap:5px;flex:0 0 42%;min-width:0}
-.job .job-actions .job-stack .btn,.nd-pair .job-stack .btn{width:100%;min-height:34px;height:auto;flex:1 1 0;font-size:14px;padding:0 8px;border-radius:10px}
-.btn-manual{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:800}
-.btn-manual .i{width:15px;height:15px}
-.btn-manual:active{transform:scale(.98)}
-.job .job-actions .job-stack + .btn-primary{min-height:73px}
-.nd-pair.has-stack{display:flex;gap:6px}.nd-pair.has-stack .btn-primary{flex:1 1 0;min-height:73px}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0"/></symbol>
@@ -3739,10 +3730,9 @@ function sendButtons(id, block) {
     ? `<button class="btn btn-primary${block ? ' block' : ''}" type="button" data-act="pick-driver" data-id="${esc(id)}"><span class="em" aria-hidden="true">💬</span>Send to driver</button>`
     : `<button class="btn btn-primary${block ? ' block' : ''}" type="button" data-act="dispatch" data-id="${esc(id)}">${icon('users', 'sm')}Group Chat</button>`;
 }
-// Group Chat (share menu: pick the group from the top row) next to Send to driver
-const groupChatButton = (id) => (hasDrivers() ? `<span class="job-stack"><button class="btn btn-secondary" type="button" data-act="dispatch" data-id="${esc(id)}">${icon('users', 'sm')}Group Chat</button>${manualButton(`data-act="manual-dispatch" data-id="${esc(id)}"`)}</span>` : '');
-// Dispatch with no driver text (the job was handled in the Group Chat): leaves the queue like Send to driver. History says Manual.
-const manualButton = (attrs) => `<button class="btn btn-manual" type="button" ${attrs} aria-label="Dispatch without texting a driver">${icon('check', 'sm')}Dispatch</button>`;
+// Group Chat (share menu: pick the group from the top row) next to Send to driver.
+// Posting to the group dispatches the job, just like Send to driver (Justin, 2026-12-03). History says Manual.
+const groupChatButton = (id) => (hasDrivers() ? `<button class="btn btn-secondary" type="button" data-act="dispatch" data-id="${esc(id)}">${icon('users', 'sm')}Group Chat</button>` : '');
 const shownCards = new Set();
 const openCards = new Set(); // cards showing their text (tapped "Text")
 let enterIdx = 0;
@@ -4420,13 +4410,14 @@ function dispatch(id) {
   // Doesn't touch the clipboard: a copied text can reappear in the message box after sending
   acked.add(alertKey(id, r));
   saveAcked();
-  // With drivers set up, Group Chat only posts the text: the job stays in the queue until Send to driver
-  const markDispatched = hasDrivers()
-    ? () => {
-      toast(`#${r.ref_no} posted to the group`, 'ok');
-      db.ref(`requests/${id}`).update({ posted_at: TS, posted_by_email: S.user.email || null }).catch(() => { /* the tag is only a reminder */ });
-    }
-    : () => markRequestDispatched(id, r, null, ' The text was already shared, so tell the group.');
+  // Posting to the group dispatches the job, like Send to driver: it leaves the queue for Done / Today (no driver = Manual)
+  let marked = false;
+  const markDispatched = () => {
+    if (marked) return;
+    marked = true;
+    markRequestDispatched(id, r, null, ' The text was already shared, so tell the group.')
+      .then((ok) => { if (ok) groupUndo(id, r.ref_no); }).catch(() => { /* markRequestDispatched says what went wrong */ });
+  };
   if (canShare()) {
     // Opens Android's share menu: pick Messages, then the conversation. The text arrives already typed in.
     sharing = true;
@@ -4454,7 +4445,7 @@ async function markRequestDispatched(id, r, to, after) {
   const c = await claimJob(id, r, to);
   if (c.s === 'gone') { renderAll(); toast(`${goneText(c.v, r.ref_no)}${after || ' Nothing was sent.'}`, 'error', 12000); return false; }
   if (c.s === 'changed') { renderAll(); toast(`#${r.ref_no} was just changed by the customer.${after || ' Nothing was sent.'} Check the new details, then send it again.`, 'error', 12000); return false; }
-  showSent(to ? `Sent to ${to}` : 'Dispatched · Manual');
+  showSent(to ? `Sent to ${to}` : 'Sent to Group Chat');
   if (c.s === 'offline') toast(`No internet. #${r.ref_no} is saved on this phone and goes into Done when the internet is back.`, 'info', 7000);
   await anim;
   return true;
@@ -4707,17 +4698,8 @@ function readyToSend(id) {
   if (!db || !S.user) { toast('Still connecting. Try again in a moment.', 'info'); return null; }
   return r;
 }
-// Dispatch with no text: the job leaves the queue and the customer sees "Dispatched to a driver", like Send to driver
-async function manualDispatch(id) {
-  if (sendingIds.has(id)) return;
-  const r = readyToSend(id);
-  if (!r) return;
-  sendingIds.add(id);
-  const ok = await markRequestDispatched(id, r, null, ' Nothing was dispatched.').catch(() => false);
-  sendingIds.delete(id);
-  if (ok) manualUndo(id, r.ref_no);
-}
-const manualUndo = (id, no) => toast(`${no ? `#${no} ` : ''}dispatched · Manual`, 'info', 8000, { label: 'Undo', run: () => undoDispatch(id) });
+// After Group Chat: a few seconds to put it back in the queue (a wrong tap, or the share was backed out of)
+const groupUndo = (id, no) => toast(`${no ? `#${no} ` : ''}sent to Group Chat · in Done`, 'info', 8000, { label: 'Undo', run: () => undoDispatch(id) });
 function pickDriver(id) {
   const r = S.pending[id];
   if (!r) return;
@@ -6629,7 +6611,7 @@ function ndUpdate(force) {
   ndMode = mode;
   $('#nd-main').innerHTML = ndLater()
     ? `<button class="btn btn-primary nd-big" type="button" data-act="nd-save">${icon('calendar', 'sm')}${ND.date ? `Schedule for ${esc(fmtDay(ND.date))}` : 'Pick a day'}</button>`
-    : `<span class="nd-pair has-stack"><span class="job-stack"><button class="btn btn-secondary nd-big" type="button" data-act="nd-group">${icon('users', 'sm')}Group Chat</button>${manualButton('data-act="nd-manual"')}</span><button class="btn btn-primary nd-big" type="button" data-act="nd-pick-driver"><span class="em" aria-hidden="true">💬</span>Send to driver</button></span>`;
+    : `<span class="nd-pair"><button class="btn btn-secondary nd-big" type="button" data-act="nd-group">${icon('users', 'sm')}Group Chat</button><button class="btn btn-primary nd-big" type="button" data-act="nd-pick-driver"><span class="em" aria-hidden="true">💬</span>Send to driver</button></span>`;
 }
 /* One leg: a grey line for an address that's known, the address boxes when one is needed
    (a new customer, Change, or something missing), and "Save this one?" when it differs from the saved one.
@@ -7008,7 +6990,7 @@ const deniedMsg = (err) => (/permission[_ ]denied/i.test(String((err && (err.cod
 // Close the form, celebrate, and file it under Done. Resolves with the saved job, or null.
 function ndSent(r, to, text) {
   if (popOpen && history.state && history.state.pop) { _hidePop(); history.go(-2); } else closeSheet();
-  showSent(to ? `Sent to ${to}` : 'Dispatched · Manual');
+  showSent(to ? `Sent to ${to}` : 'Sent to Group Chat');
   clearDraft();
   const e = outboxAdd({ k: 'new', key: db.ref('requests').push().key, r, status: 'dispatched', to: to || null, text: text || null, uid: S.user.uid, email: S.user.email || null });
   const later = { id: e.key, ref_no: null, queued: e };
@@ -7018,13 +7000,18 @@ function ndSent(r, to, text) {
     new Promise((ok) => setTimeout(() => ok(later), 8000))
   ]);
 }
-// Group Chat only shares the text. It's dispatched (and filed in Done) once it's sent to a driver.
+// Group Chat shares the text and files the job straight in Done / Today, like Send to driver (no driver = Manual)
 function ndSendGroup() {
   if (sharing) return;
   const r = ndValid();
   if (!r) return;
   const text = ndFinal(r);
-  const shared = () => {};
+  let filed = false;
+  const shared = () => {
+    if (filed) return;
+    filed = true;
+    ndSent(r, null, ndEdited() ? text : null).then((job) => { if (job && job.id && job.ref_no && !job.queued) groupUndo(job.id, job.ref_no); }).catch(() => { /* ndSent says what went wrong */ });
+  };
   if (canShare()) {
     sharing = true;
     shareText(text)
@@ -7043,13 +7030,6 @@ function ndSendGroup() {
    Vehicles (closest to the pickup first) over a live map, then the drivers. The map only shows
    where everyone is: a text goes out only by holding a driver's button until its ring fills. */
 let popOpen = false;
-// New dispatch: made and filed straight in Done, no text to anyone (Manual)
-function ndManual() {
-  const r = ndValid();
-  if (!r) return;
-  const text = ndFinal(r);
-  ndSent(r, null, ndEdited() ? text : null).then((job) => { if (job && job.id && job.ref_no && !job.queued) manualUndo(job.id, job.ref_no); }).catch(() => { /* ndSent says what went wrong */ });
-}
 function ndPickDriver() {
   const r = ndValid();
   if (!r) return;
@@ -8739,7 +8719,6 @@ document.addEventListener('click', async (e) => {
     case 'sheet-close': closeSheet(); break;
     case 'dispatch': if (sheetOpen) _hideSheet(); dispatch(id); break;
     case 'pick-driver': pickDriver(id); break;
-    case 'manual-dispatch': if (sheetOpen) _hideSheet(); manualDispatch(id); break;
     case 'resend-driver': resendDriver(id); break;
     case 'reset-edit': setEdit(id, null); break;
     case 'te-mic': teMic(el); break;
@@ -8864,7 +8843,6 @@ document.addEventListener('click', async (e) => {
     case 'nd-del-item': ND.items.splice(+el.dataset.i, 1); ndRenderItems(); ndUpdate(); break;
     case 'nd-group': ndX = ''; ndSendGroup(); break;
     case 'nd-pick-driver': ndPickDriver(); break;
-    case 'nd-manual': ndX = ''; ndManual(); break;
     case 'nd-pop-close': closePop(); break;
     case 'sp-full': spFull(!$('.sp-card').classList.contains('mapfull')); break;
     case 'sp-fvan': spShowDriver(el.dataset.driver, el.dataset.van); break;
