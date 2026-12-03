@@ -3178,6 +3178,7 @@ function micStopAll() { try { if (voice) voiceStop(); if (vlRec) vlRec.stop(); }
 let alarmTimer = null;
 let titleTimer = null;
 let lastAlarmKeys = new Set();
+const ALARM_SINCE = Date.now(); // when this app session started (phone clock; serverOffset turns it into server time): Scheduled jobs made before it don't chime
 function refreshAlarm() {
   const list = unacked();
   if (!list.length) {
@@ -3194,7 +3195,9 @@ function refreshAlarm() {
 
   // Fire immediately for anything we haven't alarmed for yet in this session
   const keys = new Set(list.map(([id, r]) => alertKey(id, r)));
-  const fresh = [...keys].some((k) => !lastAlarmKeys.has(k));
+  // A job booked for a later day only chimes at the moment it's made or changed, never because the app was
+  // opened (or reloaded) while it sits in Scheduled. Queue jobs still sound on open (Justin, 2026-12-02).
+  const fresh = list.some(([id, r]) => !lastAlarmKeys.has(alertKey(id, r)) && (!isFuture(r) || (r.updated_at || r.created_at || 0) >= ALARM_SINCE + serverOffset));
   lastAlarmKeys = keys;
   if (fresh && workingNow()) {
     // A listening mic keeps the phone's sound muted (MicPlugin): stop it, then sound the alarm once the sound is back
