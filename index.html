@@ -808,7 +808,9 @@ body.no-scroll .toasts{bottom:auto;top:calc(var(--safe-t) + 8px)}
 .nd textarea:focus{border-color:var(--focus);box-shadow:0 0 0 3px var(--yellow-ring)}
 .nd .invalid input,.nd input.invalid{border-color:var(--danger)!important;box-shadow:0 0 0 3px var(--danger-bg)!important}
 .nd-err{color:var(--danger);font-size:12px;font-weight:650;margin-top:3px}
-.addr-row{display:grid;grid-template-columns:minmax(0,1fr) 104px var(--ctl);gap:6px}
+.addr-row{display:grid;grid-template-columns:minmax(0,1fr) 92px 92px var(--ctl);gap:6px}
+/* Unit / note: our own words for the address (unit 4, back door). Never goes into the Google address. */
+.addr-row [data-nd-unit]{min-width:0;padding-left:8px;padding-right:6px}
 .addr-row .icon-btn{border:1px solid var(--line-strong);background:var(--field);color:var(--ink)}
 .addr-ok{display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:650;color:var(--ink-3);margin-top:3px;min-height:15px}
 .addr-ok.ok{color:var(--ok)}
@@ -887,7 +889,9 @@ body.no-scroll .toasts{bottom:auto;top:calc(var(--safe-t) + 8px)}
 .nc-btn.ready .nc-plus{background:#000;color:var(--yellow)}
 .nc-btn:active{transform:scale(.96)}
 .nc-btn.invalid{border-color:var(--danger);box-shadow:0 0 0 3px var(--danger-bg)}
-.addr-box.g .addr-row{grid-template-columns:minmax(0,1fr) var(--ctl)}
+.addr-box.g .addr-row{grid-template-columns:minmax(0,1fr) 112px var(--ctl)}
+.addr-line .grow .unit,.ac-item .unit{flex:none;padding:1px 6px;border-radius:6px;background:var(--yellow-soft);color:var(--ink);font-weight:750;font-style:normal;font-size:12.5px;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+em.unit{display:inline-block;margin-left:4px;padding:0 5px;border-radius:5px;background:var(--yellow-soft);color:var(--ink);font-weight:750;font-style:normal}
 .addr-box.g [data-nd-city]{display:none}
 .addr-diff{display:flex;align-items:center;gap:6px;margin:-2px 0 8px;padding:6px 6px 6px 10px;border-radius:var(--r-sm);background:var(--yellow-soft);font-size:13px;font-weight:650;color:var(--ink)}
 .addr-diff .grow{flex:1;min-width:0}
@@ -1076,7 +1080,7 @@ body.mic-ok #panel-queue:not([hidden]){min-height:calc(100dvh - var(--head-h) - 
 @keyframes vfxRing{0%{opacity:.6;transform:scale(1)}100%{opacity:0;transform:scale(var(--sx,1.05),var(--sy,1.2))}}
 @media (prefers-reduced-motion:reduce){.vfx{display:none}}
 /* Keyboard up: the small mic sits at the end of the box being typed in, so the words don't go under it */
-body:not(.voice-on) [data-nd] input:not([type=number]):focus,body:not(.voice-on) [data-nd] textarea:focus{padding-right:48px}
+body:not(.voice-on) [data-nd] input:not([type=number]):not([data-nd-unit]):focus,body:not(.voice-on) [data-nd] textarea:focus{padding-right:48px}
 .nd-preview{display:block;width:100%;min-height:42px;max-height:112px;margin:0;padding:9px 36px 9px 11px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--field);color:var(--ink);font:inherit;font-size:15px;font-weight:550;line-height:1.35;resize:none;overflow-y:auto;overflow-wrap:anywhere;outline:none;box-shadow:inset 0 1px 2px rgba(0,0,0,.07);cursor:text}
 .nd-preview::placeholder{color:var(--ink-3);font-weight:500}
 .nd-preview:focus{border-color:var(--focus);box-shadow:0 0 0 3px var(--yellow-ring)}
@@ -2623,7 +2627,8 @@ function oneLine(s) { return String(s || '').replace(/\s*[\r\n]+\s*/g, ' ').repl
 const legName = (r, leg, with_) => {
   const name = oneLine(r[leg] && r[leg].name);
   const addr = oneLine(r[leg] && r[leg].address);
-  return with_ && with_[leg] && addr ? `${name} (${addr})` : name;
+  const unit = addr ? legUnit(r[leg]) : '';
+  return with_ && with_[leg] && addr ? `${name} (${addr}${unit ? `, ${unit}` : ''})` : name;
 };
 // Short Google Maps link to the pickup, for the driver's text
 function pickupLink(r) {
@@ -3775,8 +3780,8 @@ function jobCard(id, r, full) {
     <div class="chips job-chips">${chips.join('')}</div>
     ${r.updated_at && changedText(id, r) ? `<p class="job-changed"><b>Changed:</b> ${esc(changedText(id, r))}</p>` : ''}
     <button class="route" type="button" data-act="details" data-id="${esc(id)}" aria-label="Pickup ${esc(P.name)}, delivery ${esc(D.name)}. Details">
-      <span class="stop"><b>${esc(P.name)}</b><span>${esc(P.address)}</span></span>
-      <span class="stop to"><b>${esc(D.name)}</b><span>${esc(D.address)}</span></span>
+      <span class="stop"><b>${esc(P.name)}</b><span>${esc(P.address)}${unitTag(P)}</span></span>
+      <span class="stop to"><b>${esc(D.name)}</b><span>${esc(D.address)}${unitTag(D)}</span></span>
     </button>
     <div class="job-more-box">${textEditor(id, r, 'card')}</div>
     <div class="job-actions job-row">${groupChatButton(id)}${sendButtons(id)}</div>
@@ -3810,7 +3815,7 @@ function fullCard(id, r, { unseen, tags, chips, enter }) {
     fact('Payment', `${icon(collect ? 'cash' : 'check')}${collect ? 'Collect' : 'Prepaid'}`, collect ? 'collect' : 'prepaid'),
   ];
   if (r.po) facts.push(fact('PO', esc(r.po)));
-  const stop = (cls, label, x) => `<span class="stop${cls}"><small>${label}</small><b>${esc(x.name || '–')}</b>${x.address ? `<span>${esc(x.address)}</span>` : ''}</span>`;
+  const stop = (cls, label, x) => `<span class="stop${cls}"><small>${label}</small><b>${esc(x.name || '–')}</b>${x.address ? `<span>${esc(x.address)}${unitTag(x)}</span>` : ''}</span>`;
   return `<article class="job full ${byDispatcher(r) ? 'by-disp' : 'by-cust'}${unseen ? ' unseen' : ''}${isOverdue(r) ? ' overdue' : ''}${enter}" data-id="${esc(id)}">
     <div class="job-top">
     ${sourceBand(r)}
@@ -5061,7 +5066,7 @@ function openDetails(id, refresh) {
     if (L.address) links.push(`<a href="${esc(mapsLink(L))}" target="_blank" rel="noopener">Open in Maps</a>`);
     if (L.phone) links.push(`<a href="tel:${esc(phoneDigits(L.phone))}">${esc(formatPhone(L.phone))}</a>`);
     if (L.email) links.push(`<a href="mailto:${esc(L.email)}">${esc(L.email)}</a>`);
-    return `<b>${esc(L.name)}</b><small>${esc(L.address)}${L.city && !String(L.address || '').includes(L.city) ? `, ${esc(L.city)}` : ''}</small>${links.length ? `<span class="dl-links">${links.join('')}</span>` : ''}`;
+    return `<b>${esc(L.name)}</b><small>${esc(L.address)}${L.city && !String(L.address || '').includes(L.city) ? `, ${esc(L.city)}` : ''}${unitTag(L)}</small>${links.length ? `<span class="dl-links">${links.join('')}</span>` : ''}`;
   };
   const rb = r.requested_by || {};
   const html = `<div data-detail>
@@ -6246,6 +6251,16 @@ function itemLabel(it) {
 const itemsText = (items) => (items || []).filter((it) => Number(it.qty) > 0).map(itemLabel).join(', ');
 const clampText = (s, max) => (s.length > max ? s.slice(0, max - 1) + '…' : s);
 const lookupKey = (name) => String(name || '').replace(/[.#$[\]/]/g, '').trim(); // how Route Planner keys address_lookup
+/* Unit / note (address_lookup/<name>/unit): unit numbers or notes Google's address leaves out.
+   Kept apart from the Google address. A leg carries its own (L.unit, even ''); a job without one
+   (a customer's request, an older job, the mic) uses the saved customer's, but only at the same address. */
+function legUnit(L) {
+  if (!L) return '';
+  if (typeof L.unit === 'string') return oneLine(L.unit);
+  const c = S.lookup && S.lookup[lookupKey(L.name)];
+  return c && c.unit && oneLine(c.address) === oneLine(L.address) ? oneLine(c.unit) : '';
+}
+const unitTag = (L) => { const u = legUnit(L); return u ? ` <em class="unit">${esc(u)}</em>` : ''; };
 const meName = () => String((S.user && S.user.email) || '').split('@')[0];
 
 /* ---------- Google Maps: loads the first time the form opens ---------- */
@@ -6289,7 +6304,7 @@ const ndDefaults = () => {
   if (!ITEM_TYPES.some((t) => t.id === d.type)) d.type = 'box'; // its piece type was removed in Settings
   return d;
 };
-const blankLeg = () => ({ name: '', address: '', city: '', lat: null, lng: null, ok: false, from: '' });
+const blankLeg = () => ({ name: '', address: '', city: '', unit: '', lat: null, lng: null, ok: false, from: '' });
 const blankDraft = () => { const d = ndDefaults(); return { pickup: blankLeg(), delivery: blankLeg(), items: [{ qty: 1, type: d.type, other: '', weight: '' }], payment: d.payment, po: '', notes: '', when: 'asap', date: '', text: null }; };
 let ND = null;
 try { ND = JSON.parse(localStorage.getItem('ecd_nd') || 'null'); } catch (e) { ND = null; }
@@ -6320,7 +6335,7 @@ function openNewDispatch(opts) {
       <div class="field ac"><input id="nd-${k}-name" data-nd-name="${k}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nd-${k}-ac" maxlength="120" placeholder="Contact or business name" autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-label="${label} contact name"><div class="ac-list" id="nd-${k}-ac" role="listbox" hidden></div></div>
       <div class="nc-row" id="nd-${k}-nc" hidden><span class="grow" id="nd-${k}-nc-t"></span><button class="nc-btn" type="button" id="nd-${k}-nc-btn" data-act="nd-add-customer" data-leg="${k}" aria-disabled="true">${icon('user-plus')}New customer<span class="nc-plus" aria-hidden="true">+</span></button></div>
       <div class="addr-line" id="nd-${k}-line" hidden><span class="grow" id="nd-${k}-line-t"></span><button class="link-btn" type="button" data-act="nd-addr-edit" data-leg="${k}" aria-label="Change the ${label.toLowerCase()} address">Change</button></div>
-      <div class="field addr-box" id="nd-${k}-box" hidden><div class="addr-row"><input id="nd-${k}-address" data-nd-addr="${k}" maxlength="250" placeholder="Address" autocomplete="off" aria-label="${label} address"><input id="nd-${k}-city" data-nd-city="${k}" maxlength="60" placeholder="City" autocomplete="off" aria-label="${label} city"><button class="icon-btn" type="button" data-act="nd-map" data-leg="${k}" aria-label="Pick the ${label.toLowerCase()} on the map" title="Pick on the map">${icon('pin')}</button></div><p class="addr-ok" id="nd-${k}-ok"></p></div>
+      <div class="field addr-box" id="nd-${k}-box" hidden><div class="addr-row"><input id="nd-${k}-address" data-nd-addr="${k}" maxlength="250" placeholder="Address" autocomplete="off" aria-label="${label} address"><input id="nd-${k}-unit" data-nd-unit="${k}" maxlength="60" placeholder="Unit / note" autocomplete="off" autocapitalize="sentences" aria-label="${label} unit number or note (not part of the Google address)" title="Unit number or note. Stays out of the Google address."><input id="nd-${k}-city" data-nd-city="${k}" maxlength="60" placeholder="City" autocomplete="off" aria-label="${label} city"><button class="icon-btn" type="button" data-act="nd-map" data-leg="${k}" aria-label="Pick the ${label.toLowerCase()} on the map" title="Pick on the map">${icon('pin')}</button></div><p class="addr-ok" id="nd-${k}-ok"></p></div>
       <div class="addr-diff" id="nd-${k}-diff" hidden><span class="grow">Different from the saved address. Save this one?</span><button type="button" data-act="nd-diff" data-leg="${k}" data-v="yes">Yes</button><button type="button" data-act="nd-diff" data-leg="${k}" data-v="no">No</button></div>
     </section>`;
   const html = `<form class="nd" data-nd novalidate autocomplete="off">
@@ -6352,6 +6367,7 @@ function ndFillLeg(k) {
   $(`#nd-${k}-name`).value = L.name;
   $(`#nd-${k}-address`).value = L.address;
   $(`#nd-${k}-city`).value = L.city;
+  $(`#nd-${k}-unit`).value = legUnit(L);
 }
 function ndFillAll(body) {
   ndFillLeg('pickup'); ndFillLeg('delivery');
@@ -6481,6 +6497,8 @@ function ndRecord() {
   const leg = (L) => {
     const o = { name: L.name.trim(), address: L.address.trim() };
     if (L.city.trim()) o.city = L.city.trim();
+    const u = legUnit(L), c = S.lookup[lookupKey(L.name)];
+    if (u) o.unit = clampText(u, 60); else if (c && c.unit) o.unit = ''; // cleared for this one job
     if (L.lat != null) { o.lat = L.lat; o.lng = L.lng; }
     return o;
   };
@@ -6627,7 +6645,7 @@ function ndLegUi(k) {
   const showBox = !showLine && !typingSaved && !!(L.name.trim() || L.address.trim() || L.edit || L.bad);
   const was = [line.hidden, box.hidden, diff.hidden, $(`#nd-${k}-nc`).hidden].join();
   line.hidden = !showLine;
-  if (showLine) $(`#nd-${k}-line-t`).innerHTML = `${icon('pin', 'sm')}<span>${esc([L.address.trim(), L.city.trim()].filter(Boolean).join(', '))}</span>${L.from === 'company' && L.company ? `<small>${esc(L.company)}</small>` : ''}`;
+  if (showLine) $(`#nd-${k}-line-t`).innerHTML = `${icon('pin', 'sm')}<span>${esc([L.address.trim(), L.city.trim()].filter(Boolean).join(', '))}</span>${unitTag(L)}${L.from === 'company' && L.company ? `<small>${esc(L.company)}</small>` : ''}`;
   box.hidden = !showBox;
   if (L.ok) { ok.className = 'addr-ok ok'; ok.innerHTML = `${icon('check')}${esc([L.from === 'saved' ? 'Saved customer' : 'Checked with Google', mapsUsable() ? L.city.trim() : ''].filter(Boolean).join(' · '))}`; }
   else if (L.address.trim() && mapsUsable()) { ok.className = `addr-ok${L.bad ? ' err' : ''}`; ok.textContent = 'Pick the address from Google’s list, or tap the pin to use the map.'; }
@@ -6681,9 +6699,11 @@ function customerAction(k) {
   const c = S.lookup[key];
   if (!c) return L.addPending ? '' : 'add';
   const addr = L.address.trim();
-  if (!addr || !c.address || L.from === 'saved') return '';
+  if (!addr || !c.address) return '';
+  const unitDiff = legUnit(L) !== oneLine(c.unit); // only the unit / note changed
+  if (L.from === 'saved') return unitDiff ? 'update' : '';
   if (mapsUsable() && !L.ok) return ''; // only once the new address is picked
-  return addr !== c.address || (L.city.trim() && L.city.trim() !== (c.city || '')) ? 'update' : '';
+  return addr !== c.address || unitDiff || (L.city.trim() && L.city.trim() !== (c.city || '')) ? 'update' : '';
 }
 // Typed a name that isn't a saved customer (or one of a customer's own contacts)
 const ndIsNew = (L) => !!lookupKey(L.name) && !S.lookup[lookupKey(L.name)] && L.from !== 'company';
@@ -6694,9 +6714,10 @@ function saveCustomerNow(k) {
   const key = lookupKey(L.name);
   if (!key || !db || !S.user) return;
   const was = S.lookup[key];
-  const rec = { address: L.address.trim(), city: L.city.trim(), last_edit_by: meName() };
+  const rec = { address: L.address.trim(), city: L.city.trim(), unit: clampText(legUnit(L), 60) || null, last_edit_by: meName() };
   if (L.lat != null && L.lng != null) { rec.lat = L.lat; rec.lng = L.lng; } else if (was) { rec.lat = null; rec.lng = null; }
   L.addPending = false;
+  L.unit = rec.unit || '';
   // Shown as saved straight away; the live list confirms it a moment later
   S.lookup = Object.assign({}, S.lookup, { [key]: Object.assign({}, was || {}, rec) });
   ndUpdate();
@@ -6778,7 +6799,7 @@ function ndSuggest(k) {
   list.innerHTML = (side ? `<div class="ac-head" role="presentation">${k === 'pickup' ? 'Pickup' : 'Delivery'} customers <small>${found.length} found · <kbd>↑</kbd> <kbd>↓</kbd> to move, <kbd>Enter</kbd> to pick</small></div>` : '') + found.map((x, i) => {
     const c = x.src === 'saved' ? S.lookup[x.name] || {} : x;
     const where = [c.address, c.city].filter(Boolean).join(', ') || 'No address saved';
-    return `<button class="ac-item${i === 0 ? ' on' : ''}${x.src === 'company' ? ' co' : ''}" type="button" role="option" id="nd-${k}-opt-${i}" aria-selected="${i === 0}" data-act="nd-pick" data-leg="${k}" data-i="${i}"><b>${hl(x.name)}</b><small>${x.src === 'company' ? `<em>${esc(x.company || 'Customer')}’s contact</em> · ` : ''}${esc(where)}</small></button>`;
+    return `<button class="ac-item${i === 0 ? ' on' : ''}${x.src === 'company' ? ' co' : ''}" type="button" role="option" id="nd-${k}-opt-${i}" aria-selected="${i === 0}" data-act="nd-pick" data-leg="${k}" data-i="${i}"><b>${hl(x.name)}</b><small>${x.src === 'company' ? `<em>${esc(x.company || 'Customer')}’s contact</em> · ` : ''}${esc(where)}${x.src === 'saved' && oneLine(c.unit) ? ` <em class="unit">${esc(oneLine(c.unit))}</em>` : ''}</small></button>`;
   }).join('');
   const was = list.hidden;
   list.hidden = false;
@@ -6832,7 +6853,7 @@ function ndPick(k, i) {
   const heard = ND[k].voiceHeard;
   if (heard && x.src === 'saved' && x.name !== ND[k].name) voiceTeach([heard], x.name);
   const c = x.src === 'saved' ? S.lookup[x.name] || {} : x;
-  ND[k] = { name: x.name, address: c.address || '', city: c.city || '', lat: typeof c.lat === 'number' ? c.lat : null, lng: typeof c.lng === 'number' ? c.lng : null, ok: !!c.address, from: c.address ? x.src : '' };
+  ND[k] = { name: x.name, address: c.address || '', city: c.city || '', lat: typeof c.lat === 'number' ? c.lat : null, lng: typeof c.lng === 'number' ? c.lng : null, ok: !!c.address, from: c.address ? x.src : '', unit: x.src === 'saved' ? oneLine(c.unit) : '' };
   if (x.src === 'company') ND[k].company = x.company || '';
   ndFillLeg(k);
   ndHideSuggest(k);
@@ -6962,6 +6983,7 @@ function saveCustomers(r) {
     const was = S.lookup[key];
     if (was && was.address) return;
     const rec = { address: L.address, city: L.city || '', last_edit_by: meName() };
+    if (L.unit) rec.unit = L.unit;
     if (L.lat != null && L.lng != null) { rec.lat = L.lat; rec.lng = L.lng; }
     db.ref('address_lookup').child(key).update(rec)
       .catch((err) => toast(`${L.name} couldn’t be saved as a customer: ${/permission/i.test(String(err && (err.code || err.message))) ? 'publish the updated Firebase rules first.' : friendlyError(err)}`, 'error', 10000));
@@ -7814,7 +7836,7 @@ function ndKbGroup(a) {
     if (nc && !nc.hidden) return [$('.addr-box', leg), $('.addr-line', leg)].find((x) => x && !x.hidden) || nc;
     return a.closest('.field');
   }
-  if (a.dataset && (a.dataset.ndAddr || a.dataset.ndCity)) return a.closest('.addr-box');
+  if (a.dataset && (a.dataset.ndAddr || a.dataset.ndCity || a.dataset.ndUnit)) return a.closest('.addr-box');
   return a.closest('.nd-x') || a.closest('.nd-text-box') || a.closest('.field');
 }
 // The form's height with the keyboard up. Pickup starts low (half the screen, in reach of the thumb).
@@ -8015,6 +8037,7 @@ document.addEventListener('input', (e) => {
   if (t.dataset.ndName) { const k = t.dataset.ndName; ND[k].name = t.value; ND[k].addPending = false; if (ND[k].from === 'saved' || ND[k].from === 'company') { ND[k].from = ''; } t.classList.remove('invalid'); t.removeAttribute('aria-invalid'); ndSuggest(k); }
   else if (t.dataset.ndAddr) { const L = ND[t.dataset.ndAddr]; L.address = t.value; L.ok = false; L.from = ''; L.lat = null; L.lng = null; L.keep = false; L.edit = true; t.classList.remove('invalid'); t.removeAttribute('aria-invalid'); }
   else if (t.dataset.ndCity) ND[t.dataset.ndCity].city = t.value;
+  else if (t.dataset.ndUnit) { const L = ND[t.dataset.ndUnit]; L.unit = t.value; L.keep = false; }
   else if (t.dataset.ndF) { ND[t.dataset.ndF] = t.value; t.classList.remove('invalid'); }
   else if (t.dataset.ndQty) ND.items[+t.dataset.ndQty].qty = Math.max(0, Math.min(999, parseInt(t.value, 10) || 0));
   else if (t.dataset.ndOther) ND.items[+t.dataset.ndOther].other = t.value;
