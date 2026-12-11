@@ -665,11 +665,21 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.ok(!(await page.evaluate(() => window.__fakeDb.get('address_lookup/Westman Tire'))), 'nothing saved without an address');
     await page.fill('#nd-pickup-address', '200 18th St');
     await page.fill('#nd-pickup-city', 'Brandon');
+    // Unit / note: its own box beside the address, saved apart from the Google address
+    assert.ok(await page.isVisible('#nd-pickup-unit'), 'a Unit / note box beside the address');
+    await page.fill('#nd-pickup-unit', 'Unit 4');
     await page.waitForSelector('#nd-pickup-nc-btn.ready');
     assert.ok(await page.isVisible('#nd-pickup-box') && await page.isHidden('#nd-pickup-line'), 'a new customer keeps the address box to tap');
     await page.click('#nd-pickup-nc-btn');
     await page.waitForFunction(() => window.__fakeDb.get('address_lookup/Westman Tire'));
-    assert.strictEqual(await page.evaluate(() => window.__fakeDb.get('address_lookup/Westman Tire').address), '200 18th St');
+    assert.strictEqual(await page.evaluate(() => window.__fakeDb.get('address_lookup/Westman Tire').address), '200 18th St', 'the unit stays out of the address');
+    assert.strictEqual(await page.evaluate(() => window.__fakeDb.get('address_lookup/Westman Tire').unit), 'Unit 4', 'the unit is saved on its own');
+    await page.evaluate(() => { ND.pickup.ok = true; ND.pickup.edit = false; ndUpdate(); }); // like an address picked from Google (no Google in this test)
+    assert.match(await page.textContent('#nd-pickup-line'), /200 18th St, Brandon\s*Unit 4/, 'the grey line shows the unit');
+    await shot(page, 'unit-saved');
+    assert.strictEqual(await page.evaluate(() => dispatchText({ pickup: { name: 'Westman Tire', address: '200 18th St' }, delivery: { name: 'Acme Supply', address: '12 Main St', unit: '' }, items_text: '1 box', payment: 'prepaid' }, { pickup: true, delivery: true })),
+      'Westman Tire (200 18th St, Unit 4) for Acme Supply (12 Main St), 1 box, Prepaid', 'the driver text has the unit right after the address');
+    assert.strictEqual(await page.evaluate(() => ndRecord().pickup.unit), 'Unit 4', 'the job keeps its unit');
     assert.strictEqual(await page.textContent('#nd-pickup-tag'), 'Saved');
     assert.ok(await page.isHidden('#nd-pickup-nc'), 'New customer goes away once saved');
     // A saved customer's address is one grey line; Change + a new address asks "Save this one?"
