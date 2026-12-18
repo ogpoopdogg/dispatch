@@ -4788,7 +4788,7 @@ function textOut(to, body, info) { return SmsSender ? smsSend(to, body) : relayS
 // A computer can't open Messages (an sms: link does nothing there, but the job was still marked sent):
 // when the main phone didn't send it, the toast offers to send it through the main phone again instead
 const sendAgain = (run) => ({ label: 'Send again', run });
-const pickMainHow = () => (isMaster() ? 'Pick it in Settings \u203a Main phone.' : 'Ask Justin to pick it (only justin@ec.com can).');
+const pickMainHow = () => (isMaster() ? 'Pick it in Settings \u203a Main phone.' : 'On the phone you text from, open Settings and turn on Main phone.');
 function noMainPhone(old) {
   toast(`This computer can’t text, and no main phone is set. ${pickMainHow()}`, 'error', 15000, { label: 'Text it myself', run: old });
 }
@@ -4836,7 +4836,17 @@ function relaySend(to, body, info) {
     timers.push(setTimeout(() => end(no, Object.assign(new Error('The main phone took the text but didn’t say if it went.'), { unsure: true })), RELAY_WAIT + 45000));
   }).finally(() => { smsBusy = Math.max(0, smsBusy - 1); });
 }
-/* Only justin@ec.com picks the main phone (Justin, 2026-12-18): Settings > Main phone lists every phone
+// Settings > Main phone on a phone: on = this phone sends the computer's texts (and any other phone stops)
+async function setMainPhone(on) {
+  if (!db || !S.user) return;
+  try {
+    if (on) await db.ref(MAIN_PATH).set({ dev: relayDev, uid: S.user.uid, user: S.user.email || null, model: relayModel(), token: pushToken || null, bg: await relayBg(), on_at: TS, seen: TS });
+    else await db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === relayDev ? null : undefined));
+    toast(on ? 'This is the main phone now. Texts from the computer go out from here.' : 'This phone is no longer the main phone.', on ? 'ok' : 'info', 6000);
+  } catch (err) { toast(`Couldn\u2019t change the main phone: ${friendlyError(err)}`, 'error', 9000); refreshSettings(); }
+}
+/* Justin's override (2026-12-18): anyone can still switch Main phone on or off on their own phone, and
+   justin@ec.com can always put it back from Settings > Main phone, which lists every phone
    with the app (from the Devices notes) and who is signed in on it, each with a switch. On = that phone
    sends the computer's texts; the others go off. The phone's push key and "sends with app closed" come
    from its Devices note, so it can send even if its app is closed; it refreshes them itself when it opens. */
@@ -4853,7 +4863,11 @@ async function setMainPhoneFor(id, on) {
   refreshSettings();
 }
 // The switches are redrawn when the Devices list changes, so one listener for all of them
-document.addEventListener('change', (e) => { const x = e.target.closest && e.target.closest('[data-mp-dev]'); if (x) setMainPhoneFor(x.dataset.mpDev, x.checked); });
+document.addEventListener('change', (e) => {
+  const x = e.target.closest && e.target.closest('[data-mp-dev], [data-main-phone]');
+  if (!x) return;
+  if (x.dataset.mpDev) setMainPhoneFor(x.dataset.mpDev, x.checked); else setMainPhone(x.checked);
+});
 // Signing out on the main phone stops it being the main phone, so the computer can't text until a phone
 // turns Main phone on again (Justin, 2026-12-01). Done before signing out: the database needs the sign-in.
 async function mainPhoneOff() {
@@ -8700,12 +8714,13 @@ function mainPhoneSettings() {
   if (!CAP) return `<section class="card">
       <h2>${icon('send')}Texts from this computer</h2>
       ${now}
-      <p class="card-note">A computer can\u2019t text. When you hold a driver in Send to driver, the main phone sends the text from its number, and you see Sent here. ${m && m.dev ? (m.bg ? 'It sends even when its app is closed. ' : 'If its app is closed, it gets a \u201cTap to send\u201d alert (the newest app on that phone sends with no tap). ') : ''}Only Justin (justin@ec.com) picks the main phone.</p>
+      <p class="card-note">A computer can\u2019t text. When you hold a driver in Send to driver, the main phone sends the text from its number, and you see Sent here. ${m && m.dev ? (m.bg ? 'It sends even when its app is closed.' : 'If its app is closed, it gets a \u201cTap to send\u201d alert (the newest app on that phone sends with no tap).') : 'To pick it: on the phone you text from, open Settings and turn on Main phone.'}</p>
     </section>`;
   return `<section class="card">
       <h2>${icon('send')}Main phone</h2>
+      <div class="setting"><span class="grow">This is the main phone<small>Texts sent from the computer go out from this phone.</small></span><span class="switch"><input type="checkbox" data-main-phone${mine ? ' checked' : ''} aria-label="This is the main phone"><span></span></span></div>
       ${now}
-      <p class="card-note">The main phone sends the texts typed on a computer. Only Justin (justin@ec.com) picks it.${mine ? ' Keep this phone signed in, with internet. Set its battery use to <b>Unrestricted</b>: phone Settings \u203a Apps \u203a E&amp;C Dispatch \u203a Battery \u203a Unrestricted.' : ''}${mine && !m.bg ? ' This phone\u2019s app is older: if the app is closed, a \u201cTap to send\u201d alert comes. The newest app sends with no tap.' : ''}</p>
+      <p class="card-note">Only one phone at a time: turning it on here turns it off on the other phone. Keep this phone signed in, with internet. Set its battery use to <b>Unrestricted</b>: phone Settings \u203a Apps \u203a E&amp;C Dispatch \u203a Battery \u203a Unrestricted. ${mine && !m.bg ? 'This phone\u2019s app is older: if the app is closed, a \u201cTap to send\u201d alert comes. The newest app sends with no tap.' : 'It sends even when the app is closed. Leave notifications on for the app.'}</p>
     </section>`;
 }
 // justin@ec.com only: every phone with the app, who is signed in on it, and a switch for each
@@ -8725,7 +8740,7 @@ function mainPhonePicker(now) {
   return `<section class="card" id="mp-card">
       <h2>${icon('send')}Main phone${rows.length ? `<em>${rows.length}</em>` : ''}</h2>
       ${now}
-      <p class="card-note">Texts sent from a computer go out from the phone switched on here. Only one at a time. Only you (justin@ec.com) see this list.</p>
+      <p class="card-note">Texts sent from a computer go out from the phone switched on here. Only one at a time. Others can still switch it on their own phone; you can always change it back here. Only you (justin@ec.com) see this list.</p>
       ${list || '<p class="card-note">No phones yet. A phone shows up here once it opens the app.</p>'}
       ${m && m.dev && !rows.some(([id]) => id === m.dev) ? '<p class="card-note dev-note">The main phone isn\u2019t in this list (it was removed from Devices). It still sends until you switch another one on, or tap below.</p><button class="btn btn-secondary block" type="button" data-act="mp-clear">No main phone</button>' : ''}
       <p class="card-note dev-foot">On the main phone, set battery use to <b>Unrestricted</b> (phone Settings \u203a Apps \u203a E&amp;C Dispatch \u203a Battery) and keep it signed in with internet.</p>
