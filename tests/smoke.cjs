@@ -1595,7 +1595,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pw.errors, []);
       await pg.close();
     }
-    // The main phone: switch on in Settings, then it sends waiting texts once each
+    // The main phone: Justin picks it (only justin@ec.com can), then it sends waiting texts once each
     {
       const fakePhone = () => {
         const sent = window.__smsLog = [];
@@ -1609,15 +1609,16 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       const pg = pm.page;
       await pg.waitForFunction(() => S.mainPhone && S.user);
       await pg.evaluate(() => switchTab('settings'));
-      await pg.waitForSelector('#settings-body [data-main-phone]');
+      await pg.waitForSelector('#settings-body .main-phone-now');
       assert.match(await pg.textContent('#settings-body .main-phone-now'), /Gil · Pixel 8 · app last open/);
-      assert.match(await pg.textContent('#settings-body'), /Unrestricted/, 'the battery note is there');
-      await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = true; x.dispatchEvent(new Event('change')); });
+      assert.strictEqual(await pg.locator('#settings-body [data-mp-dev], #settings-body [data-main-phone]').count(), 0, 'only justin@ec.com can pick the main phone');
+      assert.match(await pg.textContent('#settings-body'), /Only Justin/);
+      // Justin picks this phone from his account: it takes over and fills in its own details
+      await pg.waitForFunction(() => { const d = window.__fakeDb.get(`dispatch_settings/devices/${DEV_ID}`); return d && d.kind === 'app' && d.sms === true; });
+      await pg.evaluate(() => window.__fakeDb.put('dispatch_settings/main_phone', { dev: DEV_ID, uid: 'staff1', user: 'dana', model: 'Phone', token: null, bg: false, on_at: Date.now(), set_by: 'justin@ec.com' }));
       await pg.waitForFunction(() => amMainPhone());
-      const mp = await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/main_phone'));
-      assert.strictEqual(mp.user, 'dana@ec.com', 'turning it on here takes it from the other phone');
-      assert.strictEqual(mp.bg, true, 'the new APK says it sends with the app closed');
-      await pg.waitForSelector('#settings-body [data-main-phone]:checked');
+      await pg.waitForFunction(() => (window.__fakeDb.get('dispatch_settings/main_phone') || {}).bg === true);
+      assert.match(await pg.textContent('#settings-body'), /Unrestricted/, 'the battery note is there');
       await shot(pg, 'relay-settings-phone');
       const now = await pg.evaluate(() => Date.now());
       await pg.evaluate((t) => {
@@ -1631,13 +1632,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(await pg.evaluate(() => __smsLog), [{ to: '2045550111', body: 'Pickup at Acme' }], 'sent once; too-old and cancelled ones never go');
       const k2 = await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/sms_out/k2'));
       assert.strictEqual(k2.status, 'failed', 'a text the computer gave up on is marked failed, not sent');
-      // Switched off: it stops being the main phone
-      await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = false; x.dispatchEvent(new Event('change')); });
-      await pg.waitForFunction(() => !S.mainPhone && !amMainPhone());
       // Signing out on the main phone stops it being the main phone, so the computer can't text
-      await pg.evaluate(() => switchTab('settings'));
-      await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = true; x.dispatchEvent(new Event('change')); });
-      await pg.waitForFunction(() => amMainPhone());
       await pg.evaluate(() => signOut());
       await pg.waitForFunction(() => !window.__fakeDb.get('dispatch_settings/main_phone'));
       assert.deepStrictEqual(pm.errors, []);
@@ -1831,6 +1826,25 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.evaluate(() => { window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz1', { user: 'gil', kind: 'app', model: 'SM-A536W', build: 300, seen: Date.now() - 3 * 3600000, online: false, ready: 0, native: 2 }); window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz2', { user: 'justin', kind: 'app', model: 'Pixel 8', build: 338, seen: Date.now(), online: true, native: 2 }); });
       await pg.waitForFunction(() => document.querySelector('.dev-row.old[data-id=dzzzzzzzz1]') && document.querySelector('.dev-row.ok[data-id=dzzzzzzzz2]'));
       await shot(pg, 'settings-devices');
+      // Main phone: every phone with the app and who is signed in, one switch each (computers aren't listed)
+      await pg.evaluate(() => { window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz1/uid', 'staff9'); window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz1/token', 'tok-gil'); window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz1/bg', true); window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz2/uid', 'staff1'); });
+      await pg.waitForSelector('#mp-card [data-mp-dev=dzzzzzzzz1]');
+      assert.strictEqual(await pg.locator('#mp-card [data-mp-dev]').count(), 2, 'only phones are listed');
+      assert.match(await pg.textContent('#mp-card'), /Gil · SM-A536W[\s\S]*Signed in: gil/);
+      await pg.locator('#mp-card [data-mp-dev=dzzzzzzzz1]').evaluate((x) => x.click());
+      await pg.waitForFunction(() => (window.__fakeDb.get('dispatch_settings/main_phone') || {}).dev === 'dzzzzzzzz1');
+      const mp1 = await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/main_phone'));
+      assert.strictEqual(mp1.token, 'tok-gil', 'the phone\'s push key comes from its Devices note');
+      assert.strictEqual(mp1.uid, 'staff9');
+      assert.strictEqual(mp1.bg, true);
+      await pg.waitForSelector('#mp-card [data-mp-dev=dzzzzzzzz1]:checked');
+      await pg.locator('#mp-card').scrollIntoViewIfNeeded();
+      await shot(pg, 'settings-main-phone');
+      await pg.locator('#mp-card [data-mp-dev=dzzzzzzzz2]').evaluate((x) => x.click());
+      await pg.waitForFunction(() => (window.__fakeDb.get('dispatch_settings/main_phone') || {}).dev === 'dzzzzzzzz2');
+      await pg.waitForFunction(() => document.querySelector('#mp-card [data-mp-dev=dzzzzzzzz2]').checked && !document.querySelector('#mp-card [data-mp-dev=dzzzzzzzz1]').checked);
+      await pg.locator('#mp-card [data-mp-dev=dzzzzzzzz2]').evaluate((x) => x.click());
+      await pg.waitForFunction(() => !window.__fakeDb.get('dispatch_settings/main_phone'));
       await pg.evaluate(() => closeSheet && sheetOpen && closeSheet());
       await pg.click('.tabbar [data-tab=done]');
       await pg.waitForSelector('#done-list .row[data-id=r4] .done-x');

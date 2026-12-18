@@ -1177,6 +1177,7 @@ body:not(.voice-on) [data-nd] input:not([type=number]):not([data-nd-unit]):focus
 .pt-long{color:var(--danger);font-weight:650}
 .main-phone-now{font-size:12.5px;font-weight:650;margin:2px 0 6px}
 .main-phone-now.ok{color:var(--ok)}
+.mp-row b{font-weight:700}.mp-row small{display:block;color:var(--ink-2);font-size:13px;line-height:1.35}.mp-row.on{background:#f0fdf4;margin:0 -10px;padding-left:10px;padding-right:10px;border-radius:10px}.mp-me{font-style:normal;font-size:11px;font-weight:700;color:#1d4ed8;background:#eff6ff;border-radius:99px;padding:1px 7px;margin-left:4px}
 .main-phone-now.warn{color:var(--danger)}
 .sp-to{min-width:0;font-size:13px;font-weight:650;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-head .icon-btn{margin-right:-6px}
@@ -3031,6 +3032,7 @@ function initPushListeners() {
     try {
       await db.ref(`push_tokens/${u.uid}/${pushKey(value)}`).set({ token: value, platform: CAP.getPlatform(), email: u.email || null, updated_at: TS });
       pushState = 'on';
+      devBeat(true);
       if (amMainPhone() && S.mainPhone.token !== value) db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === relayDev ? Object.assign(cur, { token: value }) : undefined), undefined, false).catch(() => {});
     } catch (err) {
       pushState = 'error';
@@ -4778,7 +4780,7 @@ const relayModel = () => devModelName || 'Android phone'; // the same name the D
 const amMainPhone = () => !!(CAP && SmsSender && S.mainPhone && S.mainPhone.dev === relayDev);
 const relayReady = () => !CAP && !!(S.mainPhone && S.mainPhone.dev) && !!db && !!S.user;
 const canText = () => !!SmsSender || relayReady();
-const mainPhoneName = (m) => (m ? `${capFirst(String(m.user || '').split('@')[0]) || 'Phone'} · ${m.model || 'Android phone'}` : '');
+const mainPhoneName = (m) => (m ? `${capFirst(String(m.user || '').split('@')[0]) || 'Phone'} · ${String(((S.devices || {})[m.dev] || {}).label || '').trim() || m.model || 'Android phone'}` : '');
 const mainPhoneAwake = (m) => !!(m && m.seen && Date.now() + serverOffset - m.seen < RELAY_SEEN_GAP * 2.5);
 // Sends a text: straight from this phone, or (on a computer) through the main phone
 function textOut(to, body, info) { return SmsSender ? smsSend(to, body) : relaySend(to, body, info || {}); }
@@ -4786,8 +4788,9 @@ function textOut(to, body, info) { return SmsSender ? smsSend(to, body) : relayS
 // A computer can't open Messages (an sms: link does nothing there, but the job was still marked sent):
 // when the main phone didn't send it, the toast offers to send it through the main phone again instead
 const sendAgain = (run) => ({ label: 'Send again', run });
+const pickMainHow = () => (isMaster() ? 'Pick it in Settings \u203a Main phone.' : 'Ask Justin to pick it (only justin@ec.com can).');
 function noMainPhone(old) {
-  toast('This computer can’t text, and no main phone is set. On the phone you text from, open Settings and turn on Main phone.', 'error', 15000, { label: 'Text it myself', run: old });
+  toast(`This computer can’t text, and no main phone is set. ${pickMainHow()}`, 'error', 15000, { label: 'Text it myself', run: old });
 }
 function relaySend(to, body, info) {
   if (!relayReady()) return Promise.reject(new Error('No main phone is set.'));
@@ -4833,15 +4836,24 @@ function relaySend(to, body, info) {
     timers.push(setTimeout(() => end(no, Object.assign(new Error('The main phone took the text but didn’t say if it went.'), { unsure: true })), RELAY_WAIT + 45000));
   }).finally(() => { smsBusy = Math.max(0, smsBusy - 1); });
 }
-// Settings > Main phone: on = this phone sends the computer's texts (and any other phone stops)
-async function setMainPhone(on) {
-  if (!db || !S.user) return;
+/* Only justin@ec.com picks the main phone (Justin, 2026-12-18): Settings > Main phone lists every phone
+   with the app (from the Devices notes) and who is signed in on it, each with a switch. On = that phone
+   sends the computer's texts; the others go off. The phone's push key and "sends with app closed" come
+   from its Devices note, so it can send even if its app is closed; it refreshes them itself when it opens. */
+async function setMainPhoneFor(id, on) {
+  if (!db || !S.user || !isMaster() || !/^d[a-z0-9]{8,20}$/.test(id)) return;
+  const d = (S.devices || {})[id];
   try {
-    if (on) await db.ref(MAIN_PATH).set({ dev: relayDev, uid: S.user.uid, user: S.user.email || null, model: relayModel(), token: pushToken || null, bg: await relayBg(), on_at: TS, seen: TS });
-    else await db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === relayDev ? null : undefined));
-    toast(on ? 'This is the main phone now. Texts from the computer go out from here.' : 'This phone is no longer the main phone.', on ? 'ok' : 'info', 6000);
-  } catch (err) { toast(`Couldn’t change the main phone: ${friendlyError(err)}`, 'error', 9000); refreshSettings(); }
+    if (on) {
+      if (!d || !d.uid) throw new Error('That phone isn\u2019t in the list any more.');
+      await db.ref(MAIN_PATH).set({ dev: id, uid: d.uid, user: d.user || null, model: devNick(d), token: d.token || null, bg: !!d.bg, on_at: TS, seen: +d.seen || null, set_by: S.user.email || null });
+    } else await db.ref(MAIN_PATH).transaction((cur) => (cur && cur.dev === id ? null : undefined));
+    toast(on ? `Main phone: ${staffName(d.user)} \u00b7 ${devNick(d)}. Texts from the computer go out from it.` : 'No main phone now. The computer can\u2019t text until you pick one.', on ? 'ok' : 'info', 7000);
+  } catch (err) { toast(`Couldn\u2019t change the main phone: ${friendlyError(err)}`, 'error', 9000); }
+  refreshSettings();
 }
+// The switches are redrawn when the Devices list changes, so one listener for all of them
+document.addEventListener('change', (e) => { const x = e.target.closest && e.target.closest('[data-mp-dev]'); if (x) setMainPhoneFor(x.dataset.mpDev, x.checked); });
 // Signing out on the main phone stops it being the main phone, so the computer can't text until a phone
 // turns Main phone on again (Justin, 2026-12-01). Done before signing out: the database needs the sign-in.
 async function mainPhoneOff() {
@@ -7298,7 +7310,7 @@ function spRelayNote() {
   if (CAP) return;
   const m = S.mainPhone;
   el.classList.toggle('warn', !(m && m.dev));
-  el.textContent = m && m.dev ? `Sends from ${mainPhoneName(m)}${mainPhoneAwake(m) || m.bg ? '' : ' (app closed: Tap to send alert)'}` : 'No main phone set: this computer can\u2019t text. Turn on Main phone in a phone\u2019s Settings.';
+  el.textContent = m && m.dev ? `Sends from ${mainPhoneName(m)}${mainPhoneAwake(m) || m.bg ? '' : ' (app closed: Tap to send alert)'}` : `No main phone set: this computer can\u2019t text. ${pickMainHow()}`;
 }
 function spMsg(text) { const m = $('#sp-msg'); if (m) { m.textContent = text || ''; m.hidden = !text; } }
 const spNick = (id) => { const n = sp.nicks && sp.nicks[id]; return typeof n === 'string' && n.trim() ? n.trim() : ''; };
@@ -8601,7 +8613,7 @@ function renderSettings() {
   }[pushState];
   const body = $('#settings-body');
   body.innerHTML = `
-    ${isMaster() ? devicesSettings() : ''}
+    ${isMaster() ? devicesSettings() + mainPhoneSettings() : ''}
     ${textSizeSettings()}
     ${installSettings()}
     ${contactsSettings()}
@@ -8631,7 +8643,7 @@ function renderSettings() {
       <p class="reach ${reach.cls}" id="alert-reach">${esc(reach.text)}</p>
       <button class="btn btn-secondary block" type="button" data-act="test-alert">${icon('bell', 'sm')}Test the alert</button>
     </section>
-    ${mainPhoneSettings()}
+    ${isMaster() ? '' : mainPhoneSettings()}
     ${CAP ? `<section class="card">
       <h2>${icon('sound')}When the app is closed</h2>
       <p class="card-note">${esc(pushInfo)} If alerts arrive late, set the app’s battery use to Unrestricted in Settings > Apps > E&C Dispatch > Battery.</p>
@@ -8665,8 +8677,7 @@ function renderSettings() {
     zr.addEventListener('input', () => { zr.previousElementSibling.querySelector('small').textContent = `${zr.value}%`; });
     zr.addEventListener('change', () => { S.settings.vanZoom = +zr.value; saveSettings(); });
   }
-  const mp = $('[data-main-phone]', body);
-  if (mp) mp.addEventListener('change', () => setMainPhone(mp.checked));
+
   $$('[data-rem]', body).forEach((x) => x.addEventListener('change', () => saveReminders({ [x.dataset.rem]: x.type === 'checkbox' ? x.checked : x.value })));
   $$('[data-nd-def]', body).forEach((x) => x.addEventListener('change', () => { S.settings.nd = Object.assign(ndDefaults(), { [x.dataset.ndDef]: x.value }); saveSettings(); }));
   $$('[data-setting]', body).forEach((x) => x.addEventListener('change', async () => {
@@ -8685,16 +8696,39 @@ function renderSettings() {
 function mainPhoneSettings() {
   const m = S.mainPhone, mine = amMainPhone();
   const now = m && m.dev ? `<p class="main-phone-now ${mainPhoneAwake(m) || mine ? 'ok' : 'warn'}">Main phone now: ${esc(mainPhoneName(m))}${mine ? ' (this phone)' : mainPhoneAwake(m) ? ' \u00b7 app open' : m.seen ? ` \u00b7 app last open ${esc(ago(m.seen - serverOffset))}` : ''}</p>` : '<p class="main-phone-now warn">No main phone yet.</p>';
+  if (isMaster()) return mainPhonePicker(now);
   if (!CAP) return `<section class="card">
       <h2>${icon('send')}Texts from this computer</h2>
       ${now}
-      <p class="card-note">A computer can\u2019t text. When you hold a driver in Send to driver, the main phone sends the text from its number, and you see Sent here. ${m && m.dev ? (m.bg ? 'It sends even when its app is closed.' : 'If its app is closed, it gets a \u201cTap to send\u201d alert (the newest app on that phone sends with no tap).') : 'To pick it: on the phone you text from, open Settings and turn on Main phone.'}</p>
+      <p class="card-note">A computer can\u2019t text. When you hold a driver in Send to driver, the main phone sends the text from its number, and you see Sent here. ${m && m.dev ? (m.bg ? 'It sends even when its app is closed. ' : 'If its app is closed, it gets a \u201cTap to send\u201d alert (the newest app on that phone sends with no tap). ') : ''}Only Justin (justin@ec.com) picks the main phone.</p>
     </section>`;
   return `<section class="card">
       <h2>${icon('send')}Main phone</h2>
-      <div class="setting"><span class="grow">This is the main phone<small>Texts sent from the computer go out from this phone.</small></span><span class="switch"><input type="checkbox" data-main-phone${mine ? ' checked' : ''} aria-label="This is the main phone"><span></span></span></div>
       ${now}
-      <p class="card-note">Only one phone at a time: turning it on here turns it off on the other phone. Keep this phone signed in, with internet. Set its battery use to <b>Unrestricted</b>: phone Settings \u203a Apps \u203a E&amp;C Dispatch \u203a Battery \u203a Unrestricted. ${mine && !m.bg ? 'This phone\u2019s app is older: if the app is closed, a \u201cTap to send\u201d alert comes. The newest app sends with no tap.' : 'It sends even when the app is closed. Leave notifications on for the app.'}</p>
+      <p class="card-note">The main phone sends the texts typed on a computer. Only Justin (justin@ec.com) picks it.${mine ? ' Keep this phone signed in, with internet. Set its battery use to <b>Unrestricted</b>: phone Settings \u203a Apps \u203a E&amp;C Dispatch \u203a Battery \u203a Unrestricted.' : ''}${mine && !m.bg ? ' This phone\u2019s app is older: if the app is closed, a \u201cTap to send\u201d alert comes. The newest app sends with no tap.' : ''}</p>
+    </section>`;
+}
+// justin@ec.com only: every phone with the app, who is signed in on it, and a switch for each
+function mainPhonePicker(now) {
+  const m = S.mainPhone;
+  const isOn = (id) => !!(m && m.dev === id);
+  const rows = Object.entries(S.devices || {}).filter(([, d]) => d && typeof d === 'object' && d.kind === 'app' && d.uid)
+    .map(([id, d]) => [id, d, devState(d)])
+    .sort((a, b) => (isOn(b[0]) - isOn(a[0])) || (b[2].open - a[2].open) || ((+b[1].seen || 0) - (+a[1].seen || 0)));
+  const list = rows.map(([id, d, st]) => {
+    const on = isOn(id), noSms = d.sms === false;
+    const notes = [noSms ? 'Can\u2019t text: install the newest APK' : '', on && !(m.bg || d.bg) ? 'If its app is closed, a \u201cTap to send\u201d alert comes' : ''].filter(Boolean);
+    return `<div class="setting mp-row${on ? ' on' : ''}"><span class="grow"><b>${esc(staffName(d.user))}</b> \u00b7 ${esc(devNick(d))}${id === DEV_ID ? ' <em class="mp-me">this one</em>' : ''}
+        <small>Signed in: ${esc(d.user || '?')} \u00b7 ${st.open ? '<span class="dev-on">Open now</span>' : `Seen ${esc(devSeen(d))}`}${notes.length ? `<br><span class="dev-note">${esc(notes.join(' \u00b7 '))}</span>` : ''}</small></span>
+      <span class="switch"><input type="checkbox" data-mp-dev="${esc(id)}"${on ? ' checked' : ''}${noSms && !on ? ' disabled' : ''} aria-label="${esc(`Main phone: ${staffName(d.user)}, ${devNick(d)}`)}"><span></span></span></div>`;
+  }).join('');
+  return `<section class="card" id="mp-card">
+      <h2>${icon('send')}Main phone${rows.length ? `<em>${rows.length}</em>` : ''}</h2>
+      ${now}
+      <p class="card-note">Texts sent from a computer go out from the phone switched on here. Only one at a time. Only you (justin@ec.com) see this list.</p>
+      ${list || '<p class="card-note">No phones yet. A phone shows up here once it opens the app.</p>'}
+      ${m && m.dev && !rows.some(([id]) => id === m.dev) ? '<p class="card-note dev-note">The main phone isn\u2019t in this list (it was removed from Devices). It still sends until you switch another one on, or tap below.</p><button class="btn btn-secondary block" type="button" data-act="mp-clear">No main phone</button>' : ''}
+      <p class="card-note dev-foot">On the main phone, set battery use to <b>Unrestricted</b> (phone Settings \u203a Apps \u203a E&amp;C Dispatch \u203a Battery) and keep it signed in with internet.</p>
     </section>`;
 }
 const refreshSettings = () => { if (S.tab === 'settings' && !$('#view-app').hidden) renderSettings(); };
@@ -8738,6 +8772,7 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'signout': signOut(); break;
+    case 'mp-clear': if (S.mainPhone && S.mainPhone.dev) setMainPhoneFor(S.mainPhone.dev, false); break;
     case 'signout-ask': if (await confirmSheet('Sign out?', 'New requests won\u2019t alert on this phone while you\u2019re signed out.', 'Sign out', true)) signOut(); break;
     case 'recheck': handleUser(auth.currentUser); break;
     case 'copy-uid': toast(copySync(S.user.uid) ? 'Account ID copied.' : 'Couldn\u2019t copy. Press and hold the ID instead.', 'info'); break;
@@ -9235,8 +9270,10 @@ function devBeat(force) {
     user: meName(), uid: S.user.uid, kind: CAP ? 'app' : 'web', model: devModelName || '',
     build: RUN.build || 0, live: !!RUN.live, apk: CAP ? (window.__ecdBuilt || 0) : 0, native: CAP ? (window.__ecdNative || 0) : 0,
     ready: liveWaiting || 0, web_old: !!RUN.webOld, text: Math.round(tsPhone * 100), text_app: tsWanted(), width: Math.round(innerWidth), host: CAP ? '' : String(location.host || location.protocol).slice(0, 60),
-    started: DEV_STARTED, seen: TS, online: true
+    started: DEV_STARTED, seen: TS, online: true, sms: CAP ? !!SmsSender : null
   }).catch(() => { /* next time */ });
+  // A phone also leaves its push key and whether it texts with the app closed, so Justin can pick it as the main phone from anywhere
+  if (CAP && pushToken) relayBg().then((bg) => ref.update({ token: pushToken, bg })).catch(() => { /* next time */ });
 }
 setInterval(() => devBeat(true), 5 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) devBeat(); });
@@ -9277,7 +9314,11 @@ function devicesSettings() {
       <p class="card-note dev-foot">Phones on an app installed before Nov 24 can’t show here. Install the newest APK on those.</p>
     </section>`;
 }
-function devRefresh() { if (!isMaster()) return; const card = $('#dev-card'); if (card) card.outerHTML = devicesSettings(); }
+function devRefresh() {
+  if (!isMaster()) return;
+  const card = $('#dev-card'); if (card) card.outerHTML = devicesSettings();
+  const mp = $('#mp-card'); if (mp && !mp.contains(document.activeElement)) mp.outerHTML = mainPhoneSettings(); // a new phone or name: redraw the switches
+}
 setInterval(() => { if (!document.hidden) devRefresh(); }, 30000); // "Seen 3 min ago" keeps counting
 function devOpen(id) {
   const d = (S.devices || {})[id];
