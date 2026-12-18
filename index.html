@@ -600,6 +600,11 @@ mark.hit{background:#ffe14d;color:#000;border-radius:3px;padding:0 1px;box-shado
 .row:active{background:var(--surface-3)}
 .row:focus-visible{outline-offset:-2px;border-radius:0}
 .row .grow{flex:1;min-width:0}
+/* Master account on the computer: small X in the top right corner of each Done row deletes it for good */
+.row.has-x{padding-right:32px}
+.row .done-x{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:22px;height:22px;border-radius:6px;color:var(--ink-3);background:var(--surface-2);border:1px solid var(--line);cursor:pointer;z-index:1}
+.row .done-x:hover{color:#fff;background:#c62828;border-color:#c62828}
+.row .done-x .ic,.row .done-x svg{width:12px;height:12px}
 .row .chev{width:16px;height:16px;color:var(--ink-3);transition:transform var(--t) var(--out),color var(--t-fast) ease}
 .row:hover .chev{transform:translateX(2px);color:var(--ink)}
 .row-top{display:flex;align-items:baseline;gap:6px;min-width:0}
@@ -4259,14 +4264,31 @@ function doneRow({ id, r, t, kind }) {
     ? `<b>Dispatched</b>${r.dispatched_to ? ` to ${esc(r.dispatched_to)}` : ' · Manual'}${by(r.dispatched_by_email)}`
     : kind === 'removed' ? `<b>${STATUS_WORDS.removed}</b>${by(r.removed_by_email)}`
       : `<b>${STATUS_WORDS.cancelled}</b> by the customer`;
-  return `<button class="row ${kind}" type="button" data-act="details" data-id="${esc(id)}">
+  return `<button class="row ${kind}${canDoneDel() ? ' has-x' : ''}" type="button" data-act="details" data-id="${esc(id)}">
     <span class="grow">
       <span class="row-top"><span class="req-no">#${esc(r.ref_no)}</span><span class="row-co">${esc(r.company_name || '')}</span><span class="row-time">${esc(fmtTime(t))}</span></span>
       <span class="row-route">${esc(r.pickup && r.pickup.name)}<span class="arrow">→</span>${esc((r.delivery && (r.delivery.name || r.delivery.address)) || '–')}</span>
       <span class="row-sub">${who}</span>
     </span>
+    ${canDoneDel() ? `<span class="done-x" role="button" tabindex="0" data-act="done-del" data-id="${esc(id)}" data-kind="${kind}" title="Delete this job for good" aria-label="Delete #${esc(r.ref_no)} for good">${icon('x', 'sm')}</span>` : ''}
     ${icon('chevron', 'chev')}
   </button>`;
+}
+/* Master account (justin@ec.com, Justin 2026-12-18): only it sees Settings > Devices (phones and computer),
+   and only it, on the computer, gets an X on each Done row that deletes the job from the database for good. */
+const MASTER_EMAIL = 'justin@ec.com';
+const isMaster = () => String((S.user && S.user.email) || '').trim().toLowerCase() === MASTER_EMAIL;
+const canDoneDel = () => isMaster() && !CAP;
+function doneDelete(id, kind) {
+  if (!canDoneDel() || !db || !id) return;
+  const r = (kind === 'cancelled' ? cancelledReq(id) : kind === 'removed' ? removedReq(id) : doneReq(id));
+  if (!r) return;
+  const back = Object.assign({}, r);
+  const moreItem = S.more && S.more.items[id];
+  if (moreItem) delete S.more.items[id];
+  db.ref(`requests/${id}`).remove()
+    .then(() => { renderDone(); toast(`#${r.ref_no} deleted`, 'info', 8000, { label: 'Undo', run: () => db.ref(`requests/${id}`).set(back).then(() => { if (moreItem && S.more) { S.more.items[id] = moreItem; renderDone(); } }).catch((err) => toast(`Couldn\u2019t bring it back: ${friendlyError(err)}`, 'error', 9000)) }); })
+    .catch((err) => { if (moreItem && S.more) S.more.items[id] = moreItem; renderDone(); toast(`Couldn\u2019t delete it: ${friendlyError(err)}`, 'error', 9000); });
 }
 function renderDone() {
   const hist = RANGES[S.doneRange].hist ? S.hist : null;
@@ -4278,7 +4300,7 @@ function renderDone() {
     .sort((a, b) => b.t - a.t);
   if (hist && hist.loading > 0) {
     $('#done-summary').textContent = '';
-    $('#done-list').innerHTML = `<div class="empty"><span class="empty-ic">${icon('search')}</span><h3>Loading ${esc(RANGES[S.doneRange].label)}\u2026</h3><p>Getting older requests from the database.</p></div>`;
+    setHtml($('#done-list'), `<div class="empty"><span class="empty-ic">${icon('search')}</span><h3>Loading ${esc(RANGES[S.doneRange].label)}\u2026</h3><p>Getting older requests from the database.</p></div>`);
     return;
   }
   const q = S.doneQ.trim().toLowerCase();
@@ -4295,8 +4317,8 @@ function renderDone() {
   const more = noOlder ? '' : m && m.end
     ? `<p class="list-end">${Object.keys(m.items).length ? 'That\u2019s everything. No older requests.' : 'No older requests.'}</p>`
     : `<button class="btn btn-secondary block load-more" type="button" data-act="load-more"${m && m.busy ? ' disabled' : ''}>${m && m.busy ? 'Loading\u2026' : `${icon('chevron', 'sm')}Load ${MORE_STEP} more`}</button>`;
-  if (!all.length) { $('#done-list').innerHTML = `<div class="empty"><span class="empty-ic">${icon('check')}</span><h3>Nothing in ${esc(RANGES[S.doneRange].label)}</h3><p>${noOlder ? 'No older requests either.' : `Tap \u201cLoad ${MORE_STEP} more\u201d to see older requests.`}</p></div>${more}`; return; }
-  if (!rows.length) { $('#done-list').innerHTML = `<div class="empty"><span class="empty-ic">${icon('search')}</span><h3>No matches</h3><p>Try a different name or request number, or load older requests.</p></div>${more}`; return; }
+  if (!all.length) { setHtml($('#done-list'), `<div class="empty"><span class="empty-ic">${icon('check')}</span><h3>Nothing in ${esc(RANGES[S.doneRange].label)}</h3><p>${noOlder ? 'No older requests either.' : `Tap \u201cLoad ${MORE_STEP} more\u201d to see older requests.`}</p></div>${more}`); return; }
+  if (!rows.length) { setHtml($('#done-list'), `<div class="empty"><span class="empty-ic">${icon('search')}</span><h3>No matches</h3><p>Try a different name or request number, or load older requests.</p></div>${more}`); return; }
   let html = '';
   let day = '';
   let open = false;
@@ -8579,7 +8601,7 @@ function renderSettings() {
   }[pushState];
   const body = $('#settings-body');
   body.innerHTML = `
-    ${devicesSettings()}
+    ${isMaster() ? devicesSettings() : ''}
     ${textSizeSettings()}
     ${installSettings()}
     ${contactsSettings()}
@@ -8895,6 +8917,7 @@ document.addEventListener('click', async (e) => {
     case 'pt-del': delPieceType(el.dataset.id); break;
     case 'dev-open': devOpen(el.dataset.id); break;
     case 'dev-del': devDelete(el.dataset.id); break;
+    case 'done-del': e.preventDefault(); e.stopPropagation(); doneDelete(el.dataset.id, el.dataset.kind); break;
     case 'vl-ptype': voiceLearnPickType(el.dataset.id); break;
     case 'vl-pforget': pieceForget(el.dataset.heard); break;
     case 'vl-close': closeVoiceLearner(); break;
@@ -9254,7 +9277,7 @@ function devicesSettings() {
       <p class="card-note dev-foot">Phones on an app installed before Nov 24 can’t show here. Install the newest APK on those.</p>
     </section>`;
 }
-function devRefresh() { const card = $('#dev-card'); if (card) card.outerHTML = devicesSettings(); }
+function devRefresh() { if (!isMaster()) return; const card = $('#dev-card'); if (card) card.outerHTML = devicesSettings(); }
 setInterval(() => { if (!document.hidden) devRefresh(); }, 30000); // "Seen 3 min ago" keeps counting
 function devOpen(id) {
   const d = (S.devices || {})[id];

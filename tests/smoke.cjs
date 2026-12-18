@@ -800,23 +800,9 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.ok(await page.isVisible('[data-act=edit-quick]'), 'quick replies in Settings');
     assert.ok(await page.isVisible('[data-nd-def=type]'), 'Settings picks how a new dispatch starts');
     await shot(page, 'settings');
-    // Devices: this browser wrote its note and shows in the list; it can be named
-    {
-      await page.waitForFunction(() => { const d = window.__fakeDb.get('dispatch_settings/devices') || {}; return Object.values(d).some((x) => x.kind === 'web' && x.online === true && x.seen > 0); });
-      await page.waitForSelector('#dev-card .dev-row');
-      await page.waitForFunction(() => { const d = window.__fakeDb.get(`dispatch_settings/devices/${DEV_ID}`); return d && d.build === 338 && !d.web_old; }, null, { timeout: 15000 });
-      assert.match(await page.textContent('#dev-card'), /this one/, 'this device is marked');
-      const id = await page.evaluate(() => DEV_ID);
-      await page.click(`.dev-row[data-id="${id}"]`);
-      await page.fill('form[data-form=dev-name] input', 'Office computer');
-      await page.click('form[data-form=dev-name] button');
-      await page.waitForFunction((i) => (window.__fakeDb.get(`dispatch_settings/devices/${i}`) || {}).label === 'Office computer', id);
-      await page.waitForFunction(() => /Office computer/.test(document.getElementById('dev-card').textContent));
-      // Another phone on an older build shows red, the newest green
-      await page.evaluate(() => { window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz1', { user: 'gil', kind: 'app', model: 'SM-A536W', build: 300, seen: Date.now() - 3 * 3600000, online: false, ready: 0, native: 2 }); window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz2', { user: 'justin', kind: 'app', model: 'Pixel 8', build: 338, seen: Date.now(), online: true, native: 2 }); });
-      await page.waitForFunction(() => document.querySelector('.dev-row.old[data-id=dzzzzzzzz1]') && document.querySelector('.dev-row.ok[data-id=dzzzzzzzz2]'));
-      await shot(page, 'settings-devices');
-    }
+    // Devices: only the master account (justin@ec.com) sees the list; this browser still writes its note
+    assert.strictEqual(await page.locator('#dev-card').count(), 0, 'other accounts do not see Devices');
+    await page.waitForFunction(() => { const d = window.__fakeDb.get('dispatch_settings/devices') || {}; return Object.values(d).some((x) => x.kind === 'web' && x.online === true && x.seen > 0); });
     // Days closed: a weekday is closed with a reason; a holiday can be opened; both go back to normal
     {
       await page.waitForSelector('#cal-box');
@@ -862,6 +848,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     // Done: no "Load 20 more" when there's nothing older, and the day summary
     await page.click('.tab[data-tab=done]');
     await page.waitForSelector('#done-list .row');
+    assert.strictEqual(await page.locator('#done-list .done-x').count(), 0, 'only the master account gets the delete X');
     await page.waitForFunction(() => !document.querySelector('[data-act=load-more]'));
     await page.click('#panel-done [data-act=day-board]');
     await page.waitForSelector('#board .board-group');
@@ -1822,6 +1809,39 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.match(await pg.evaluate(() => window.__launched), /^sms:\?body=/);
       assert.strictEqual(await pg.evaluate(() => sheetOpen), false, 'the form closed');
       await pg.waitForSelector('.toast:has-text("sent to Group Chat") button:has-text("Undo")');
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
+    // Master account (justin@ec.com) on the computer: Devices list, and an X on each Done row deletes the job for good (Undo brings it back)
+    {
+      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'Justin@ec.com' }, data: DATA });
+      const pg = pm.page;
+      await pg.setViewportSize({ width: 1440, height: 900 });
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.click('#set-btn');
+      await pg.waitForSelector('#dev-card .dev-row');
+      await pg.waitForFunction(() => { const d = window.__fakeDb.get(`dispatch_settings/devices/${DEV_ID}`); return d && d.build === 338; }, null, { timeout: 15000 });
+      assert.match(await pg.textContent('#dev-card'), /this one/, 'this device is marked');
+      const id = await pg.evaluate(() => DEV_ID);
+      await pg.click(`.dev-row[data-id="${id}"]`);
+      await pg.fill('form[data-form=dev-name] input', 'Office computer');
+      await pg.click('form[data-form=dev-name] button');
+      await pg.waitForFunction((i) => (window.__fakeDb.get(`dispatch_settings/devices/${i}`) || {}).label === 'Office computer', id);
+      await pg.waitForFunction(() => /Office computer/.test(document.getElementById('dev-card').textContent));
+      await pg.evaluate(() => { window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz1', { user: 'gil', kind: 'app', model: 'SM-A536W', build: 300, seen: Date.now() - 3 * 3600000, online: false, ready: 0, native: 2 }); window.__fakeDb.put('dispatch_settings/devices/dzzzzzzzz2', { user: 'justin', kind: 'app', model: 'Pixel 8', build: 338, seen: Date.now(), online: true, native: 2 }); });
+      await pg.waitForFunction(() => document.querySelector('.dev-row.old[data-id=dzzzzzzzz1]') && document.querySelector('.dev-row.ok[data-id=dzzzzzzzz2]'));
+      await shot(pg, 'settings-devices');
+      await pg.evaluate(() => closeSheet && sheetOpen && closeSheet());
+      await pg.click('.tabbar [data-tab=done]');
+      await pg.waitForSelector('#done-list .row[data-id=r4] .done-x');
+      await shot(pg, 'done-x');
+      await pg.click('#done-list .row[data-id=r4] .done-x');
+      await pg.waitForFunction(() => window.__fakeDb.get('requests/r4') == null);
+      assert.strictEqual(await pg.evaluate(() => !!document.getElementById('sheet') && sheetOpen), false, 'the X does not open the job');
+      await pg.waitForFunction(() => !document.querySelector('#done-list .row[data-id=r4]'));
+      await pg.click('.toast:has-text("#1190 deleted") button:has-text("Undo")');
+      await pg.waitForFunction(() => (window.__fakeDb.get('requests/r4') || {}).status === 'dispatched');
+      await pg.waitForSelector('#done-list .row[data-id=r4]');
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
