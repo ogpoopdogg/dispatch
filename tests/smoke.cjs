@@ -1595,7 +1595,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pw.errors, []);
       await pg.close();
     }
-    // The main phone: Justin picks it (only justin@ec.com can), then it sends waiting texts once each
+    // The main phone: anyone switches it on their phone, Justin can override from his list; it sends waiting texts once each
     {
       const fakePhone = () => {
         const sent = window.__smsLog = [];
@@ -1611,14 +1611,20 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.evaluate(() => switchTab('settings'));
       await pg.waitForSelector('#settings-body .main-phone-now');
       assert.match(await pg.textContent('#settings-body .main-phone-now'), /Gil · Pixel 8 · app last open/);
-      assert.strictEqual(await pg.locator('#settings-body [data-mp-dev], #settings-body [data-main-phone]').count(), 0, 'only justin@ec.com can pick the main phone');
-      assert.match(await pg.textContent('#settings-body'), /Only Justin/);
+      assert.strictEqual(await pg.locator('#settings-body [data-mp-dev]').count(), 0, 'only justin@ec.com sees the list of every phone');
+      // Anyone can switch it on their own phone
+      await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = true; x.dispatchEvent(new Event('change', { bubbles: true })); });
+      await pg.waitForFunction(() => amMainPhone());
+      assert.strictEqual((await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/main_phone'))).user, 'dana@ec.com', 'turning it on here takes it from the other phone');
+      await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = false; x.dispatchEvent(new Event('change', { bubbles: true })); });
+      await pg.waitForFunction(() => !S.mainPhone && !amMainPhone());
       // Justin picks this phone from his account: it takes over and fills in its own details
       await pg.waitForFunction(() => { const d = window.__fakeDb.get(`dispatch_settings/devices/${DEV_ID}`); return d && d.kind === 'app' && d.sms === true; });
       await pg.evaluate(() => window.__fakeDb.put('dispatch_settings/main_phone', { dev: DEV_ID, uid: 'staff1', user: 'dana', model: 'Phone', token: null, bg: false, on_at: Date.now(), set_by: 'justin@ec.com' }));
       await pg.waitForFunction(() => amMainPhone());
       await pg.waitForFunction(() => (window.__fakeDb.get('dispatch_settings/main_phone') || {}).bg === true);
       assert.match(await pg.textContent('#settings-body'), /Unrestricted/, 'the battery note is there');
+      await pg.waitForSelector('#settings-body [data-main-phone]:checked');
       await shot(pg, 'relay-settings-phone');
       const now = await pg.evaluate(() => Date.now());
       await pg.evaluate((t) => {
