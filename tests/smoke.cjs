@@ -1895,6 +1895,94 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
+    // Add to a driver's Route Helper list (justin@ec.com): drivers from the Time Clock by nickname, ONE stop written
+    // under saved_routes/<driver>/stops (the pickup, with the delivery recipient for the waybill), the route itself untouched
+    {
+      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
+      const pg = pm.page;
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.evaluate(() => {
+        window.__fakeDb.put('timeclock/vehicle_claims', {
+          g1: { ek: 'sheldon,b@ec,com', email: 'Sheldon.B@ec.com', name: 'Sheldon Brown', nickname: 'Shel', vehicleName: 'Van 3', at: Date.now() - 3600000 },
+          van_7: { ek: 'matt@ec,com', email: 'matt@ec.com', name: 'Matt Jones', vehicleName: 'Van 7', at: Date.now() - 600000 },
+          old: { ek: 'gone@ec,com', email: 'gone@ec.com', name: 'Gone Guy', vehicleName: 'Van 9', at: Date.now() - 20 * 3600000 }
+        });
+        window.__fakeDb.put('developer/route_planner/saved_routes/matt', { label: 'Matt', order: ['s1'], assignedIndices: { s1: 1 }, isFinalized: true, stops: { s1: { name: 'Lake Clinic', pickup_location: '5 Lake Rd', city: 'Brandon', status: 'pending_pickup', timestamp: 1 } } });
+      });
+      // The job's menu has the new item
+      await pg.evaluate(() => jobMenu('r1'));
+      await pg.waitForSelector('#sheet-body [data-act=rh-add][data-id=r1]');
+      await pg.click('#sheet-body [data-act=rh-add][data-id=r1]');
+      await pg.waitForSelector('#sheet-body form[data-form=rh-add]');
+      assert.deepStrictEqual(await pg.$$eval('#rh-drivers [data-act=rh-drv]', (b) => b.map((x) => x.textContent)), ['MattVan 7', 'ShelVan 3'], 'drivers with a vehicle now, by nickname (else first name); a claim older than 16 hours is left out');
+      assert.strictEqual(await pg.inputValue('#rh-name'), 'Acme Supply', 'the pickup contact');
+      assert.strictEqual(await pg.inputValue('#rh-addr'), '12 Main St');
+      assert.strictEqual(await pg.inputValue('#rh-city'), 'Brandon', 'city from the saved customer');
+      assert.match(await pg.textContent('#sheet-body form'), /Smith Co, 40 Park Ave/, 'says the recipient is saved with it');
+      assert.strictEqual(await pg.locator('#sheet-body input[name=rh-type]').count(), 0, 'from a job it is always a pickup');
+      await shot(pg, 'rh-add');
+      await pg.click('#sheet-body button[type=submit]');
+      await pg.waitForSelector('.toast:has-text("Pick a driver first")');
+      await pg.click('#rh-drivers [data-key=matt]');
+      assert.strictEqual(await pg.textContent('#rh-go'), 'Add to Matt\u2019s list');
+      await pg.click('#rh-go');
+      await pg.waitForFunction(() => Object.keys(window.__fakeDb.get('developer/route_planner/saved_routes/matt/stops') || {}).length === 2);
+      const route = await pg.evaluate(() => window.__fakeDb.get('developer/route_planner/saved_routes/matt'));
+      assert.deepStrictEqual(Object.values(route.order), ['s1'], 'the order is untouched: the new stop has no number');
+      assert.deepStrictEqual(route.assignedIndices, { s1: 1 });
+      assert.strictEqual(route.isFinalized, true);
+      const added = Object.entries(route.stops).find(([k]) => k !== 's1')[1];
+      assert.strictEqual(added.name, 'Acme Supply');
+      assert.strictEqual(added.pickup_location, '12 Main St');
+      assert.strictEqual(added.city, 'Brandon');
+      assert.strictEqual(added.status, 'pending_pickup');
+      assert.strictEqual(added.type, 'pickup');
+      assert.deepStrictEqual(added.deliver_to, { name: 'Smith Co', address: '40 Park Ave', city: '' }, 'the recipient rides along for the waybill');
+      assert.strictEqual(added.from_dispatch.by, 'justin@ec.com');
+      assert.strictEqual(added.from_dispatch.request, 'r1');
+      assert.strictEqual(added.from_dispatch.ref_no, 1201);
+      await pg.waitForFunction(() => !sheetOpen);
+      // The same customer again while not done: refused, like Route Helper does
+      await pg.evaluate(() => rhOpen('r1'));
+      await pg.waitForSelector('#rh-drivers [data-key=matt]');
+      await pg.click('#rh-drivers [data-key=matt]');
+      await pg.click('#rh-go');
+      await pg.waitForSelector('.toast:has-text("Acme Supply is already on Matt")');
+      assert.strictEqual(Object.keys(await pg.evaluate(() => window.__fakeDb.get('developer/route_planner/saved_routes/matt/stops'))).length, 2);
+      await pg.evaluate(() => closeSheet());
+      // Today: "+ Add stop" for any customer; a dot in the email becomes a comma, as Route Helper keys it
+      await pg.click('.tabbar [data-tab=today]');
+      await pg.waitForSelector('#rh-add-today:not([hidden])');
+      await pg.click('#rh-add-today');
+      await pg.waitForSelector('#sheet-body form[data-form=rh-add] input[name=rh-type]');
+      await pg.click('#rh-drivers [data-key="sheldon,b"]');
+      await pg.fill('#rh-name', 'Acme Supply');
+      await pg.dispatchEvent('#rh-name', 'input');
+      assert.strictEqual(await pg.inputValue('#rh-addr'), '12 Main St', 'a saved customer fills in the address');
+      await pg.check('#sheet-body input[name=rh-type][value=delivery]');
+      await pg.click('#rh-go');
+      await pg.waitForFunction(() => Object.keys(window.__fakeDb.get('developer/route_planner/saved_routes/sheldon,b/stops') || {}).length === 1);
+      const sh = await pg.evaluate(() => window.__fakeDb.get('developer/route_planner/saved_routes/sheldon,b'));
+      assert.deepStrictEqual(Object.keys(sh), ['stops'], 'only the stop is written');
+      const st = Object.values(sh.stops)[0];
+      assert.strictEqual(st.type, 'delivery');
+      assert.strictEqual(st.deliver_to, undefined);
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
+    // Other dispatchers don't see it yet
+    {
+      const pm = await open(browser, base, { user: STAFF, data: DATA });
+      const pg = pm.page;
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.evaluate(() => jobMenu('r1'));
+      await pg.waitForSelector('#sheet-body .menu-list');
+      assert.strictEqual(await pg.locator('#sheet-body [data-act=rh-add]').count(), 0);
+      await pg.evaluate(() => closeSheet());
+      await pg.click('.tabbar [data-tab=today]');
+      assert.ok(await pg.evaluate(() => document.getElementById('rh-add-today').hidden));
+      await pg.close();
+    }
     console.log('dispatch smoke test passed');
   } finally {
     await browser.close();
