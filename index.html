@@ -1893,6 +1893,7 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 .rw-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#a7a59e;font-size:14px}
 .rw-msg[hidden]{display:none}
 body.rw-up .mic-fab,body.rw-up .mic-hear{display:none!important}
+body.rw-desk .rw-panel{z-index:31} /* computer: over the top bar too (sheets and pop-ups still open above it) */
 /* Add to a driver's Route Helper list (rhOpen) */
 .rh-form{display:flex;flex-direction:column;gap:10px}
 .rh-form .field{margin:0}
@@ -1933,9 +1934,11 @@ body.rw-up .mic-fab,body.rw-up .mic-hear{display:none!important}
 /* Emoji buttons (Group Chat, Send to driver, Route Helper): Send to driver is the widest */
 .job-row.emo-row .btn{flex:1 1 0;padding:0}
 .job-row.emo-row .btn-primary{flex:1.6 1 0}
-.job-row.emo-row .em{display:block;margin:0;font-size:20px;line-height:1;opacity:.82;filter:drop-shadow(0 1px 1px rgba(0,0,0,.22));transition:opacity var(--t-fast) ease,transform var(--t-fast) ease}
-.job.full .job-actions.emo-row .em{font-size:24px}
-.job-row.emo-row .btn:active .em{opacity:1;transform:scale(.92)}
+.emo-row .em{display:block;margin:0;font-size:20px;line-height:1;opacity:.82;filter:drop-shadow(0 1px 1px rgba(0,0,0,.22));transition:opacity var(--t-fast) ease,transform var(--t-fast) ease}
+.job.full .job-actions.emo-row .em,.nd-three .em{font-size:24px}
+.emo-row .btn:active .em{opacity:1;transform:scale(.92)}
+.nd-pair.nd-three{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr)}
+.nd-pair.nd-three .btn{padding:0}
 .rh-note{margin:0;font-size:13px;color:var(--ink-2)}
 .app-main>section.rw-panel:not([hidden]){animation:rwIn var(--t-slow) var(--out) both}
 @keyframes rwIn{from{opacity:0}}
@@ -4466,9 +4469,26 @@ const RW_URL = 'https://app.eandccourier.ca/RouteWatcher/index.html';
 const RW_EMAILS = [MASTER_EMAIL];
 const rwOn = () => RW_EMAILS.includes(String((S.user && S.user.email) || '').trim().toLowerCase());
 let rwFrame = null, rwFor = '';
+/* Route Watcher shows its computer layout only when its page is at least 1200 wide AND 560 tall (its own
+   rule). Inside this app on a laptop the top bar and the bottom buttons left it under 560 tall, so it showed
+   its phone layout (Justin, 2026-12-20). On a screen 1200 wide or more it now covers the top bar too (the
+   bottom buttons stay), and if it is still under 560 tall it is drawn at 560 and shrunk to fit, so it is
+   always the computer layout there. Phones and tablets are unchanged. */
+const RW_DESK_W = 1200, RW_DESK_H = 560;
 function rwPlace() {
+  const wide = window.innerWidth >= RW_DESK_W;
+  document.body.classList.toggle('rw-desk', wide);
   const h = document.querySelector('.app-head');
-  if (h) document.documentElement.style.setProperty('--rw-top', `${Math.max(0, Math.round(h.getBoundingClientRect().bottom))}px`);
+  const top = wide ? 0 : h ? Math.max(0, Math.round(h.getBoundingClientRect().bottom)) : 110;
+  document.documentElement.style.setProperty('--rw-top', `${top}px`);
+  const panel = $('#panel-rw');
+  if (!rwFrame || !panel || panel.hidden) return;
+  const ph = panel.clientHeight, pw = panel.clientWidth;
+  const k = wide && ph > 0 && ph < RW_DESK_H ? ph / RW_DESK_H : 1;
+  rwFrame.style.width = k < 1 ? `${Math.ceil(pw / k)}px` : '';
+  rwFrame.style.height = k < 1 ? `${RW_DESK_H}px` : '';
+  rwFrame.style.transform = k < 1 ? `scale(${k})` : '';
+  rwFrame.style.transformOrigin = k < 1 ? '0 0' : '';
 }
 function rwSet(show) {
   const panel = $('#panel-rw');
@@ -4497,6 +4517,7 @@ function rwSet(show) {
   }, 25000);
   rwFrame.src = RW_URL;
   panel.insertBefore(rwFrame, msg);
+  rwPlace();
 }
 function rwReset() {
   if (rwFrame) rwFrame.remove();
@@ -4589,10 +4610,11 @@ function rhPickDriver(key) {
   const b = $('#rh-go');
   if (b) b.textContent = d ? `Add to ${d.label}\u2019s list` : 'Add to their list';
 }
-function rhJob(id) { return id ? S.pending[id] || S.done[id] || null : null; }
-function rhOpen(fromId) {
+function rhJob(id) { return id ? S.pending[id] || S.done[id] || (RH.given && RH.given.id === id ? RH.given.r : null) : null; }
+function rhOpen(fromId, given) {
   if (!rhAddOn()) return;
   rhListenEmployees();
+  if (given) RH.given = { id: fromId, r: given };
   const r = rhJob(fromId);
   RH.fromId = r ? fromId : '';
   RH.drv = '';
@@ -6974,6 +6996,7 @@ function ndUpdate(force) {
   ndMode = mode;
   $('#nd-main').innerHTML = ndLater()
     ? `<button class="btn btn-primary nd-big" type="button" data-act="nd-save">${icon('calendar', 'sm')}${ND.date ? `Schedule for ${esc(fmtDay(ND.date))}` : 'Pick a day'}</button>`
+    : rhAddOn() ? ndEmojiButtons()
     : `<span class="nd-pair"><button class="btn btn-secondary nd-big" type="button" data-act="nd-group">${icon('users', 'sm')}Group Chat</button><button class="btn btn-primary nd-big" type="button" data-act="nd-pick-driver"><span class="em" aria-hidden="true">💬</span>Send to driver</button></span>`;
 }
 /* One leg: a grey line for an address that's known, the address boxes when one is needed
@@ -8124,6 +8147,37 @@ async function ndSendDriver(did) {
     } } : sendAgain(() => { if (job && S.pending[job.id]) sendToDriver(job.id, did); }));
   } finally { done(); }
 }
+// New dispatch with Route Helper on: 👥 Group Chat, 💬 Send to driver, 🚐 Route Helper, like a queue card (Justin, 2026-12-20)
+function ndEmojiButtons() {
+  const b = (cls, act, em, label) => `<button class="btn ${cls} nd-big" type="button" data-act="${act}" aria-label="${label}" title="${label}"><span class="em" aria-hidden="true">${em}</span></button>`;
+  return `<span class="nd-pair nd-three emo-row">${b('btn-secondary', 'nd-group', '👥', 'Group Chat')}${b('btn-primary', 'nd-pick-driver', '💬', 'Send to driver')}${b('btn-secondary', 'nd-rh', '🚐', 'Send to Route Helper')}</span>`;
+}
+/* 🚐 on New dispatch: the job is saved to the queue (as Save to queue does), then its Route Helper sheet opens,
+   the same as tapping 🚐 on that card in the queue. With no internet it stays saved on this phone only. */
+async function ndRouteHelper(btn) {
+  if (ndSaving) return;
+  if (!db || !S.user || S.fromCache) { toast('Still connecting. Try again in a moment.', 'info'); return; }
+  const r = ndValid();
+  if (!r) return;
+  ndSaving = true;
+  btn.disabled = true;
+  const e = outboxAdd({ k: 'new', key: db.ref('requests').push().key, r, status: 'new', to: null, text: ndEdited() ? ND.text.trim() : null, uid: S.user.uid, email: S.user.email || null });
+  const kept = () => { clearDraft(); closeSheet(); toast('No internet. The job is saved on this phone and goes into the queue when the internet is back. Send it to Route Helper from there.', 'info', 9000); };
+  try {
+    if (!online) { kept(); return; }
+    const job = await Promise.race([commitNew(e), new Promise((ok) => setTimeout(() => ok('late'), 8000))]);
+    if (job === 'late' || !job) { kept(); return; }
+    clearDraft();
+    let full = S.pending[job.id] || null;
+    if (!full) { try { full = (await db.ref(`requests/${job.id}`).once('value')).val(); } catch (err) { full = null; } }
+    toast(`#${job.ref_no} saved to the queue.`, 'ok', 4000);
+    if (full) rhOpen(job.id, Object.assign({}, full, { id: job.id })); else closeSheet();
+  } catch (err) {
+    outboxDrop(obKey(e));
+    toast(`Couldn’t save it: ${deniedMsg(err)}`, 'error', 12000);
+    if (btn.isConnected) btn.disabled = false;
+  } finally { ndSaving = false; }
+}
 // Save to queue, or schedule it for a later day
 let ndSaving = false;
 async function ndSave(btn) {
@@ -9239,6 +9293,7 @@ document.addEventListener('click', async (e) => {
     case 'nd-del-item': ND.items.splice(+el.dataset.i, 1); ndRenderItems(); ndUpdate(); break;
     case 'nd-group': ndX = ''; ndSendGroup(); break;
     case 'nd-pick-driver': ndPickDriver(); break;
+    case 'nd-rh': ndRouteHelper(el); break;
     case 'nd-pop-close': closePop(); break;
     case 'sp-full': spFull(!$('.sp-card').classList.contains('mapfull')); break;
     case 'sp-fvan': spShowDriver(el.dataset.driver, el.dataset.van); break;
