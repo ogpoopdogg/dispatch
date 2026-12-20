@@ -1889,9 +1889,28 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('.tabbar [data-tab=map]');
       await pg.waitForSelector('#panel-rw:not([hidden])');
       assert.strictEqual(rwLoads, 1, 'kept open between tabs, not loaded again');
-      await pg.setViewportSize({ width: 1440, height: 900 });
-      await pg.waitForFunction(() => document.getElementById('rw-frame').getBoundingClientRect().width === 1440);
-      await shot(pg, 'map-routewatcher-computer');
+      // A computer: Route Watcher gets its own computer layout (1200 wide and 560 tall, its rule): it covers the
+      // top bar, and on a short laptop screen it is drawn 560 tall and shrunk to fit
+      const rwView = async () => {
+        const fr = pg.frames().find((f) => /RouteWatcher/.test(f.url()));
+        const inner = await fr.evaluate(() => ({ iw: innerWidth, ih: innerHeight, desk: matchMedia('(min-width: 1200px) and (min-height: 560px)').matches }));
+        const out = await pg.evaluate(() => { const f = document.getElementById('rw-frame').getBoundingClientRect(), n = document.querySelector('.tabbar').getBoundingClientRect(), dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || 0; return { top: f.top, bottom: f.bottom, nav: n.top - dock, w: f.width, vw: innerWidth }; });
+        return Object.assign(out, inner);
+      };
+      for (const [w, h] of [[1440, 900], [1366, 600], [1280, 520]]) {
+        await pg.setViewportSize({ width: w, height: h });
+        // The page lays itself out again on its next frame after the window changes size: give it a moment
+        const good = (v) => v.desk && Math.abs(v.w - v.vw) <= 1.5 && v.top === 0 && Math.abs(v.bottom - v.nav) <= 1.5 && (w !== 1440 || Math.abs(v.ih - (v.bottom - v.top)) <= 1);
+        let v = await rwView();
+        for (let i = 0; i < 50 && !good(v); i++) { await pg.waitForTimeout(100); v = await rwView(); }
+        assert.ok(good(v), `${w}x${h}: Route Watcher's computer layout, from the top of the screen to the bottom buttons: ${JSON.stringify(v)}`);
+        if (w === 1440) { assert.strictEqual(v.iw, 1440, 'tall enough: not shrunk'); await shot(pg, 'map-routewatcher-computer'); }
+        if (w === 1280) await shot(pg, 'map-routewatcher-laptop');
+      }
+      // A phone again: below the top bar, as before
+      await pg.setViewportSize({ width: 390, height: 844 });
+      await pg.waitForFunction(() => Math.round(document.getElementById('rw-frame').getBoundingClientRect().width) === 390);
+      assert.ok(await pg.evaluate(() => Math.abs(document.getElementById('rw-frame').getBoundingClientRect().top - document.querySelector('.app-head').getBoundingClientRect().bottom) <= 1), 'phone: under the top bar');
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
@@ -2009,6 +2028,32 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       const st = Object.values(sh.stops)[0];
       assert.strictEqual(st.type, 'delivery');
       assert.strictEqual(st.deliver_to, undefined);
+      // New dispatch: the same three emoji buttons; 🚐 saves the job to the queue, then opens its Route Helper sheet
+      await pg.evaluate(() => closeSheet());
+      await pg.waitForFunction(() => !sheetOpen);
+      await pg.waitForTimeout(600);
+      await pg.evaluate(() => openNewDispatch());
+      await pg.waitForFunction(() => !!ND);
+      await pg.waitForSelector('#nd-main [data-act=nd-rh]');
+      assert.deepStrictEqual(await pg.evaluate(() => [...document.querySelectorAll('#nd-main .btn')].map((b) => b.dataset.act + ' ' + b.textContent.trim())), ['nd-group \u{1F465}', 'nd-pick-driver \u{1F4AC}', 'nd-rh \u{1F690}']);
+      await pg.evaluate(() => { const leg = (n, a) => ({ name: n, address: a, city: 'Brandon', lat: null, lng: null, ok: true, from: 'company' }); ND.pickup = leg('Lake Clinic', '5 Lake Rd'); ND.delivery = leg('Smith Co', '40 Park Ave'); ndUpdate(true); });
+      await pg.waitForTimeout(700);
+      await shot(pg, 'nd-emoji');
+      const before = Object.keys(await pg.evaluate(() => window.__fakeDb.get('requests'))).length;
+      await pg.click('#nd-main [data-act=nd-rh]');
+      await pg.waitForSelector('#sheet-body form[data-form=rh-add]');
+      const made = await pg.evaluate(() => Object.entries(window.__fakeDb.get('requests')).find(([, r]) => r.source === 'dispatcher' && r.pickup && r.pickup.name === 'Lake Clinic'));
+      assert.ok(made && made[1].status === 'new', 'saved to the queue first');
+      assert.strictEqual(Object.keys(await pg.evaluate(() => window.__fakeDb.get('requests'))).length, before + 1);
+      assert.strictEqual(await pg.inputValue('#rh-name'), 'Lake Clinic');
+      assert.strictEqual(await pg.inputValue('#rh-addr'), '5 Lake Rd');
+      assert.match(await pg.textContent('#sheet-title'), /^Send #\d+ to Route Helper$/);
+      await pg.click('#rh-drivers [data-key="sheldon,b"]');
+      await pg.click('#rh-go');
+      await pg.waitForFunction(() => Object.keys(window.__fakeDb.get('developer/route_planner/saved_routes/sheldon,b/stops') || {}).length === 2);
+      const nst = Object.values(await pg.evaluate(() => window.__fakeDb.get('developer/route_planner/saved_routes/sheldon,b/stops'))).find((x) => x.name === 'Lake Clinic');
+      assert.strictEqual(nst.from_dispatch.request, made[0]);
+      assert.deepStrictEqual(nst.deliver_to, { name: 'Smith Co', address: '40 Park Ave', city: 'Brandon' });
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
