@@ -1886,6 +1886,15 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 #panel-map:not([hidden]){display:flex;flex-direction:column;height:calc(100vh - var(--head-h) - var(--nav-h) - var(--safe-b) - var(--dock-h,0px) - 22px);height:calc(100dvh - var(--head-h) - var(--nav-h) - var(--safe-b) - var(--dock-h,0px) - 22px)}
 #panel-map .page-head{flex:none}
 .mt-wrap{position:relative;flex:1;min-height:240px;display:flex}
+/* Map button = the real Route Watcher (Justin, 2026-12-20): its live page fills the space between the pinned top
+   and the bottom bar, full width on phones and computers, exactly as it looks on its own */
+.rw-panel{position:fixed;left:0;right:0;top:var(--rw-top,110px);bottom:calc(var(--nav-h) + var(--safe-b) + var(--dock-h,0px));z-index:20;background:#090a10}
+.rw-panel iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:transparent}
+.rw-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#a7a59e;font-size:14px}
+.rw-msg[hidden]{display:none}
+body.rw-up .mic-fab,body.rw-up .mic-hear{display:none!important}
+.app-main>section.rw-panel:not([hidden]){animation:rwIn var(--t-slow) var(--out) both}
+@keyframes rwIn{from{opacity:0}}
 .mt-map{flex:1;min-height:240px;border-radius:14px;border:1px solid var(--line-strong);overflow:hidden;background:#e8eef3}
 .mt-where:not([hidden]){position:absolute;left:8px;right:8px;bottom:8px;z-index:3;display:flex;align-items:flex-start;gap:6px;padding:10px 4px 10px 12px;border-radius:14px;background:#fff;color:#111;box-shadow:0 4px 18px rgba(0,0,0,.28);animation:riseIn var(--t) var(--out)}
 /* Driver buttons above the map (like Route Watcher's top list, as a grid of 3): tap = glide to the van */
@@ -2192,6 +2201,11 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
       <div class="page-head"><h1>Map</h1><p id="mt-sub">Waiting pickups and vans</p><span class="mt-live wait" id="mt-live" data-st="wait"><i></i>Getting live GPS…</span></div>
       <div class="mt-drivers" id="mt-drivers" role="group" aria-label="Drivers: tap one to see where they are"></div>
       <div class="mt-wrap"><div class="mt-map" id="mt-map"></div><p class="mt-msg" id="mt-msg" hidden></p><div class="sp-where mt-where" id="mt-where" hidden></div></div>
+    </section>
+
+    <!-- Map for accounts with Route Watcher in the Map button: its live page (rwShow) -->
+    <section id="panel-rw" class="rw-panel" hidden aria-label="Route Watcher">
+      <div class="rw-msg" id="rw-msg"><span>Opening Route Watcher…</span></div>
     </section>
 
     <!-- Today: one column per driver, what each one got -->
@@ -3108,6 +3122,7 @@ async function signOut() {
   if (!auth) return;
   await removePushToken(); // stop alerts to this phone while signed out
   await mainPhoneOff(); // signed out: this phone stops sending the computer's texts (Justin, 2026-12-01)
+  rwReset(); // the next person to sign in on this device starts Route Watcher fresh
   auth.signOut();
 }
 /* ---------------- Alert sound (Settings > When the app is closed) ----------------
@@ -4385,11 +4400,63 @@ function renderAll() {
     if (ta && ta !== document.activeElement) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(typing.start, typing.end); } catch (e) { /* ignore */ } }
   }
 }
+/* ---------------- Map button = Route Watcher (Justin, 2026-12-20) ----------------
+   The Map button shows the real Route Watcher: its live web page inside this app, untouched, so it looks and
+   works exactly as it does on its own (phone and computer) and gets Route Watcher's updates by itself.
+   Loaded the first time Map is opened, then kept open while other tabs are used. Route Watcher puts itself
+   to sleep as it always does (5 minutes without a touch, or the screen off), so it asks for no extra GPS.
+   It has its own sign-in (signed in once inside it). For now only justin@ec.com gets it; everyone else keeps
+   the old Map page until Justin turns it on for every dispatcher (add them to RW_EMAILS, or return true). */
+const RW_URL = 'https://app.eandccourier.ca/RouteWatcher/index.html';
+const RW_EMAILS = [MASTER_EMAIL];
+const rwOn = () => RW_EMAILS.includes(String((S.user && S.user.email) || '').trim().toLowerCase());
+let rwFrame = null, rwFor = '';
+function rwPlace() {
+  const h = document.querySelector('.app-head');
+  if (h) document.documentElement.style.setProperty('--rw-top', `${Math.max(0, Math.round(h.getBoundingClientRect().bottom))}px`);
+}
+function rwSet(show) {
+  const panel = $('#panel-rw');
+  if (!panel) return;
+  document.body.classList.toggle('rw-up', !!show);
+  panel.hidden = !show;
+  if (!show) return;
+  rwPlace();
+  const who = String((S.user && S.user.uid) || '');
+  if (rwFrame && rwFor !== who) rwReset(); // another account signed in on this device: start Route Watcher fresh
+  if (rwFrame) return;
+  rwFor = who;
+  const msg = $('#rw-msg');
+  msg.hidden = false;
+  msg.innerHTML = '<span>Opening Route Watcher\u2026</span>';
+  rwFrame = document.createElement('iframe');
+  rwFrame.id = 'rw-frame';
+  rwFrame.title = 'Route Watcher';
+  rwFrame.setAttribute('allow', 'geolocation; clipboard-write; fullscreen');
+  rwFrame.addEventListener('load', () => { msg.hidden = true; });
+  // No page in 25 s (no signal, or the site refused to open inside the app): say so, with a way out
+  const f = rwFrame;
+  setTimeout(() => {
+    if (rwFrame !== f || msg.hidden) return;
+    msg.innerHTML = `<span>Route Watcher hasn\u2019t opened. Check the internet.</span><span class="btn-row"><button class="btn btn-secondary sm" type="button" data-act="rw-reload">Try again</button><a class="btn btn-secondary sm" href="${RW_URL}" target="_blank" rel="noopener">Open it on its own</a></span>`;
+  }, 25000);
+  rwFrame.src = RW_URL;
+  panel.insertBefore(rwFrame, msg);
+}
+function rwReset() {
+  if (rwFrame) rwFrame.remove();
+  rwFrame = null; rwFor = '';
+}
+if (window.ResizeObserver) { try { new ResizeObserver(() => { if (S.tab === 'map' && rwFrame) rwPlace(); }).observe(document.querySelector('.app-head')); } catch (e) { /* older phones: the resize event below */ } }
+addEventListener('resize', () => { if (S.tab === 'map' && rwFrame) rwPlace(); });
+
 function switchTab(tab) {
   S.tab = tab;
   $$('.tab[data-tab], #set-btn').forEach((b) => { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  ['queue', 'scheduled', 'done', 'map', 'today', 'settings'].forEach((t) => { $('#panel-' + t).hidden = t !== tab; });
-  if (tab === 'map') mtStart(); else mtStop();
+  const rw = tab === 'map' && rwOn();
+  ['queue', 'scheduled', 'done', 'map', 'today', 'settings'].forEach((t) => { $('#panel-' + t).hidden = t !== tab || (t === 'map' && rw); });
+  rwSet(rw);
+  if (tab === 'map' && !rw) mtStart(); else mtStop();
   $('#qbar').hidden = false;
   if (tab === 'settings') renderSettings();
   if (tab === 'queue') queueStick = true;
@@ -6066,7 +6133,7 @@ function mtFit() {
 }
 addEventListener('resize', () => { if (S.tab === 'map') requestAnimationFrame(mtFit); });
 function mtRender() {
-  if (S.tab !== 'map' || $('#view-app').hidden) return;
+  if (S.tab !== 'map' || rwOn() || $('#view-app').hidden) return;
   const msg = $('#mt-msg');
   const n = queueList().length;
   mtDriversRender();
@@ -8787,6 +8854,7 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'signout': signOut(); break;
+    case 'rw-reload': rwReset(); rwSet(S.tab === 'map' && rwOn()); break;
     case 'mp-clear': if (S.mainPhone && S.mainPhone.dev) setMainPhoneFor(S.mainPhone.dev, false); break;
     case 'signout-ask': if (await confirmSheet('Sign out?', 'New requests won\u2019t alert on this phone while you\u2019re signed out.', 'Sign out', true)) signOut(); break;
     case 'recheck': handleUser(auth.currentUser); break;

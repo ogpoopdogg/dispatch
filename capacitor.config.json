@@ -8,5 +8,10 @@
       "style": "DARK",
       "initialViewportFitValueHint": "cover"
     }
+  },
+  "server": {
+    "allowNavigation": [
+      "app.eandccourier.ca"
+    ]
   }
 }
