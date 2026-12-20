@@ -1885,7 +1885,14 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.getElementById('mic-fab')).display), 'none', 'the dispatch mic button stays off Route Watcher');
       await shot(pg, 'map-routewatcher');
       await pg.click('.tabbar [data-tab=done]');
-      await pg.waitForSelector('#panel-rw[hidden]', { state: 'attached' });
+      await pg.waitForSelector('#panel-rw.rw-away', { state: 'attached' });
+      // Another tab: Route Watcher is invisible and can't be tapped, but keeps its size (with display:none its page
+      // saw a 0 x 0 window and laid its driver cards out in a narrow column, still there on coming back)
+      const away = await pg.evaluate(() => { const p = document.getElementById('panel-rw'), f = document.getElementById('rw-frame'); return { vis: getComputedStyle(p).visibility, w: f.getBoundingClientRect().width, h: f.getBoundingClientRect().height, done: !document.getElementById('panel-done').hidden }; });
+      assert.ok(away.vis === 'hidden' && away.w === 390 && away.h > 300 && away.done, `kept full size while away: ${JSON.stringify(away)}`);
+      const fr0 = pg.frames().find((f) => /RouteWatcher/.test(f.url()));
+      assert.strictEqual(await fr0.evaluate(() => innerWidth), 390, 'its page still sees its full width');
+      assert.ok(await pg.isVisible('#panel-done h1, #panel-done .page-head, #panel-done'), 'Done shows');
       await pg.click('.tabbar [data-tab=map]');
       await pg.waitForSelector('#panel-rw:not([hidden])');
       assert.strictEqual(rwLoads, 1, 'kept open between tabs, not loaded again');

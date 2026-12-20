@@ -1893,7 +1893,8 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 .rw-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#a7a59e;font-size:14px}
 .rw-msg[hidden]{display:none}
 body.rw-up .mic-fab,body.rw-up .mic-hear{display:none!important}
-body.rw-desk .rw-panel{z-index:31} /* computer: over the top bar too (sheets and pop-ups still open above it) */
+body.rw-desk .rw-panel{z-index:31}
+body .rw-panel.rw-away{visibility:hidden;pointer-events:none;z-index:-1;animation:none} /* another tab: invisible but full size */ /* computer: over the top bar too (sheets and pop-ups still open above it) */
 /* Add to a driver's Route Helper list (rhOpen) */
 .rh-form{display:flex;flex-direction:column;gap:10px}
 .rh-form .field{margin:0}
@@ -4494,8 +4495,12 @@ function rwSet(show) {
   const panel = $('#panel-rw');
   if (!panel) return;
   document.body.classList.toggle('rw-up', !!show);
-  panel.hidden = !show;
-  if (!show) return;
+  /* Once open, Route Watcher keeps its full size while other tabs are used: it is only made invisible. Hidden
+     the usual way (display:none) its page saw a 0 x 0 window and laid its driver cards out for that, so coming
+     back to Map showed them in a narrow column until it redrew them (Justin, 2026-12-20, about 30 s). */
+  if (!show) { if (rwFrame) panel.classList.add('rw-away'); else panel.hidden = true; return; }
+  panel.hidden = false;
+  panel.classList.remove('rw-away');
   rwPlace();
   const who = String((S.user && S.user.uid) || '');
   if (rwFrame && rwFor !== who) rwReset(); // another account signed in on this device: start Route Watcher fresh
@@ -4522,11 +4527,13 @@ function rwSet(show) {
 function rwReset() {
   if (rwFrame) rwFrame.remove();
   rwFrame = null; rwFor = '';
+  const panel = $('#panel-rw');
+  if (panel && !document.body.classList.contains('rw-up')) { panel.hidden = true; panel.classList.remove('rw-away'); }
 }
 // The top bar or the space for Route Watcher changed size (a turned phone, a resized window, an alert banner):
 // place it again, and once more on the next frame when the page has settled
-if (window.ResizeObserver) { try { const ro = new ResizeObserver(() => { if (S.tab === 'map' && rwFrame) rwPlace(); }); ro.observe(document.querySelector('.app-head')); ro.observe(document.getElementById('panel-rw')); } catch (e) { /* older phones: the resize event below */ } }
-addEventListener('resize', () => { if (S.tab === 'map' && rwFrame) { rwPlace(); requestAnimationFrame(rwPlace); } });
+if (window.ResizeObserver) { try { const ro = new ResizeObserver(() => { if (rwFrame) rwPlace(); }); ro.observe(document.querySelector('.app-head')); ro.observe(document.getElementById('panel-rw')); } catch (e) { /* older phones: the resize event below */ } }
+addEventListener('resize', () => { if (rwFrame) { rwPlace(); requestAnimationFrame(rwPlace); } }); // also while away: it keeps its size there
 
 /* ---------------- Add to a driver's Route Helper list (Justin, 2026-12-20) ----------------
    Puts ONE stop on a driver's Route Helper list: saved_routes/<driver>/stops/<new id>, with no number, so it shows
