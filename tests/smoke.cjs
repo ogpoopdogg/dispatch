@@ -1907,14 +1907,56 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
           van_7: { ek: 'matt@ec,com', email: 'matt@ec.com', name: 'Matt Jones', vehicleName: 'Van 7', at: Date.now() - 600000 },
           old: { ek: 'gone@ec,com', email: 'gone@ec.com', name: 'Gone Guy', vehicleName: 'Van 9', at: Date.now() - 20 * 3600000 }
         });
+        window.__fakeDb.put('timeclock/employees', {
+          'sheldon,b@ec.com': { email: 'Sheldon.B@ec.com', name: 'Sheldon Brown', active: true },
+          'matt@ec,com': { email: 'matt@ec.com', name: 'Matt Jones', active: true },
+          'gone@ec,com': { email: 'gone@ec.com', name: 'Gone Guy', active: true },
+          'amy@ec,com': { email: 'amy@ec.com', name: 'Amy Lee', active: true },
+          'amyk@ec,com': { email: 'amyk@ec.com', name: 'Amy King', active: true },
+          'left@ec,com': { email: 'left@ec.com', name: 'Left Already', removed: true }
+        });
+        window.__fakeDb.put('developer/dispatch_dashboard/drivers/g1', { name: 'Van 3', color: '#ef4444' });
         window.__fakeDb.put('developer/route_planner/saved_routes/matt', { label: 'Matt', order: ['s1'], assignedIndices: { s1: 1 }, isFinalized: true, stops: { s1: { name: 'Lake Clinic', pickup_location: '5 Lake Rd', city: 'Brandon', status: 'pending_pickup', timestamp: 1 } } });
       });
-      // The job's menu has the new item
+      // Route Helper is the third button on the job card (after Group Chat and Send to driver), not in the ⋯ menu
       await pg.evaluate(() => jobMenu('r1'));
-      await pg.waitForSelector('#sheet-body [data-act=rh-add][data-id=r1]');
-      await pg.click('#sheet-body [data-act=rh-add][data-id=r1]');
+      await pg.waitForSelector('#sheet-body .menu-list');
+      assert.strictEqual(await pg.locator('#sheet-body [data-act=rh-add]').count(), 0, 'not in the menu any more');
+      await pg.evaluate(() => closeSheet());
+      await pg.waitForFunction(() => !sheetOpen);
+      await pg.click('#queue-list .qrow[data-id=r1]');
+      await pg.waitForSelector('#queue-list .job.full[data-id=r1]');
+      const card = pg.locator('#queue-list .job.full[data-id=r1] .job-actions');
+      assert.deepStrictEqual(await card.locator('button').evaluateAll((b) => b.map((x) => x.dataset.act)), ['dispatch', 'pick-driver', 'rh-add'], 'Group Chat, Send to driver, Route Helper');
+      const rows = await card.locator('button').evaluateAll((b) => b.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.right)]; }));
+      assert.ok(rows.every((r) => r[0] === rows[0][0]), 'all three on one row');
+      assert.ok(rows[2][1] <= (await pg.evaluate(() => innerWidth)), 'Route Helper fits on the screen');
+      assert.deepStrictEqual(await card.locator('button').evaluateAll((b) => b.map((x) => x.textContent.trim() + ' ' + x.getAttribute('aria-label'))), ['\u{1F465} Group Chat', '\u{1F4AC} Send to driver', '\u{1F690} Send to Route Helper'], 'emojis instead of words, the words stay as labels');
+      await shot(pg, 'rh-card');
+      await card.locator('[data-act=rh-add]').click();
       await pg.waitForSelector('#sheet-body form[data-form=rh-add]');
-      assert.deepStrictEqual(await pg.$$eval('#rh-drivers [data-act=rh-drv]', (b) => b.map((x) => x.textContent)), ['MattVan 7', 'ShelVan 3'], 'drivers with a vehicle now, by nickname (else first name); a claim older than 16 hours is left out');
+      await pg.waitForSelector('#rh-drivers [data-key=amy]');
+      assert.deepStrictEqual(await pg.$$eval('#rh-drivers [data-act=rh-drv] .rh-nm', (b) => b.map((x) => x.innerText.replace(/\s+/g, ' '))),
+        ['Matt Van 7', 'Shel Van 3', 'Amy K. Not clocked in', 'Amy L. Not clocked in', 'Gone Not clocked in'],
+        'on the clock first, by nickname (else first name), then everyone else in the Time Clock; a claim older than 16 hours counts as not clocked in; removed people are left out');
+      assert.deepStrictEqual(await pg.$$eval('#rh-drivers .rh-drv.off', (b) => b.map((x) => x.dataset.key)), ['amyk', 'amy', 'gone'], 'not clocked in: greyed out');
+      assert.ok(await pg.$eval('#rh-drivers [data-key=amy]', (b) => +getComputedStyle(b).opacity < 0.8), 'dimmer');
+      assert.strictEqual(await pg.evaluate(() => { const b = document.getElementById('sheet-body'); return b.scrollHeight <= b.clientHeight + 1; }), true, 'everything fits with no scrolling');
+      assert.strictEqual(await pg.$eval('#rh-drivers [data-key="sheldon,b"]', (b) => b.style.getPropertyValue('--c')), '#ef4444', 'Shel in his van colour from RouteWatcher');
+      assert.ok(await pg.$eval('#rh-drivers [data-key=matt]', (b) => b.classList.contains('nogps')), 'a van with no GPS stays grey');
+      // A driver not clocked in can still be picked (checked further down); 30 people still fit with no scrolling
+      await pg.evaluate(() => { const e = {}; for (let i = 0; i < 30; i++) e[`p${i}@ec,com`] = { email: `p${i}@ec.com`, name: `Person${String(i).padStart(2, '0')} Test`, active: true }; Object.assign(e, window.__fakeDb.get('timeclock/employees')); window.__fakeDb.put('timeclock/employees', e); });
+      await pg.waitForSelector('#rh-drivers [data-key=p29]');
+      await pg.waitForTimeout(100);
+      assert.strictEqual(await pg.evaluate(() => { const b = document.getElementById('sheet-body'); return b.scrollHeight <= b.clientHeight + 1; }), true, '35 drivers fit with no scrolling');
+      assert.ok(+(await pg.$eval('#rh-drivers', (b) => b.dataset.d)) > 0, 'by making the tiles smaller');
+      await shot(pg, 'rh-many');
+      await pg.click('#rh-drivers [data-key=p29]');
+      assert.strictEqual(await pg.$eval('#rh-drivers [data-key=p29]', (b) => b.getAttribute('aria-pressed')), 'true', 'someone not clocked in can be picked');
+      await pg.click('#rh-drivers [data-key=p29]');
+      await pg.evaluate(() => { const e = window.__fakeDb.get('timeclock/employees'); for (let i = 0; i < 30; i++) delete e[`p${i}@ec,com`]; window.__fakeDb.put('timeclock/employees', e); });
+      await pg.waitForFunction(() => !document.querySelector('#rh-drivers [data-key=p29]'));
+      assert.ok((await pg.$eval('#rh-drivers [data-key=matt]', (b) => b.getBoundingClientRect().height)) >= 60, 'big enough to tap');
       assert.strictEqual(await pg.inputValue('#rh-name'), 'Acme Supply', 'the pickup contact');
       assert.strictEqual(await pg.inputValue('#rh-addr'), '12 Main St');
       assert.strictEqual(await pg.inputValue('#rh-city'), 'Brandon', 'city from the saved customer');

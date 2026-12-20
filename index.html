@@ -1894,10 +1894,48 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 .rw-msg[hidden]{display:none}
 body.rw-up .mic-fab,body.rw-up .mic-hear{display:none!important}
 /* Add to a driver's Route Helper list (rhOpen) */
-.rh-form{display:flex;flex-direction:column;gap:12px}
+.rh-form{display:flex;flex-direction:column;gap:10px}
 .rh-form .field{margin:0}
-.rh-drivers{display:flex;flex-wrap:wrap;gap:6px}
-.rh-drivers .chip-btn small{margin-left:6px;opacity:.7;font-weight:500}
+/* Pick the driver: big tiles in the van's RouteWatcher colour (slate: on the clock with no GPS van); not clocked in =
+   greyed out but still pickable. data-d 0-4 (rhFit) makes them smaller until every driver fits with no scrolling. */
+.rh-form .rh-lbl{font-size:15.5px;font-weight:800;color:var(--ink)}
+.rh-drivers{--rh-min:150px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--rh-min),1fr));gap:8px}
+.rh-drv{--c:#64748b;position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:62px;padding:8px 10px;border:2px solid color-mix(in srgb,var(--c) 55%,var(--line-strong));border-left:7px solid var(--c);border-radius:12px;background:color-mix(in srgb,var(--c) 9%,var(--surface));color:var(--ink);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform var(--t-fast) ease,background var(--t-fast) ease,box-shadow var(--t-fast) ease,opacity var(--t-fast) ease}
+.rh-drv:active{transform:scale(.97)}
+.rh-ab{flex:none;width:36px;height:36px;border-radius:10px;background:var(--c);color:#fff;font-size:18px;font-weight:800;display:grid;place-items:center;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.rh-nm{flex:1;min-width:0;line-height:1.15}
+.rh-nm b{display:block;font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rh-nm small{display:block;font-size:12.5px;font-weight:650;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rh-tick{display:none;flex:none;width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;font-size:15px;font-weight:900;place-items:center}
+.rh-drv.off{--c:#a3a7ae;opacity:.5;border-style:dashed;border-left-style:solid;border-left-width:3px;background:var(--surface-2);box-shadow:none}
+.rh-drv.off .rh-nm b{font-weight:650}
+.rh-drv[aria-pressed=true]{opacity:1;border-color:var(--c);border-style:solid;background:color-mix(in srgb,var(--c) 24%,var(--surface));box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 35%,transparent)}
+.rh-drv[aria-pressed=true] .rh-tick{display:grid}
+.rh-drivers[data-d="1"]{--rh-min:108px;gap:6px}
+.rh-drivers[data-d="1"] .rh-drv{min-height:50px;gap:7px;padding:5px 7px;border-left-width:6px}
+.rh-drivers[data-d="1"] .rh-ab{width:28px;height:28px;border-radius:8px;font-size:15px}
+.rh-drivers[data-d="1"] .rh-nm b{font-size:15px}
+.rh-drivers[data-d="1"] .rh-nm small{font-size:11.5px}
+.rh-drivers[data-d="2"]{--rh-min:88px;gap:5px}
+.rh-drivers[data-d="2"] .rh-drv{min-height:42px;gap:5px;padding:3px 5px;border-left-width:5px;border-radius:10px}
+.rh-drivers[data-d="2"] .rh-ab{width:22px;height:22px;border-radius:6px;font-size:12px}
+.rh-drivers[data-d="2"] .rh-nm b{font-size:13.5px}
+.rh-drivers[data-d="2"] .rh-nm small{font-size:10.5px}
+.rh-drivers[data-d="3"]{--rh-min:72px;gap:4px}
+.rh-drivers[data-d="4"]{--rh-min:60px;gap:3px}
+.rh-drivers[data-d="3"] .rh-drv,.rh-drivers[data-d="4"] .rh-drv{min-height:34px;padding:2px 6px;border-left-width:5px;border-radius:9px}
+.rh-drivers[data-d="4"] .rh-drv{min-height:30px;padding:2px 4px}
+.rh-drivers[data-d="3"] .rh-ab,.rh-drivers[data-d="4"] .rh-ab,.rh-drivers[data-d="3"] small,.rh-drivers[data-d="4"] small{display:none}
+.rh-drivers[data-d="3"] .rh-nm b{font-size:13px}
+.rh-drivers[data-d="4"] .rh-nm b{font-size:12px}
+.rh-drivers[data-d="2"] .rh-drv[aria-pressed=true] .rh-tick,.rh-drivers[data-d="3"] .rh-drv[aria-pressed=true] .rh-tick,.rh-drivers[data-d="4"] .rh-drv[aria-pressed=true] .rh-tick{display:none}
+.rh-where{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px}
+/* Emoji buttons (Group Chat, Send to driver, Route Helper): Send to driver is the widest */
+.job-row.emo-row .btn{flex:1 1 0;padding:0}
+.job-row.emo-row .btn-primary{flex:1.6 1 0}
+.job-row.emo-row .em{display:block;margin:0;font-size:20px;line-height:1;opacity:.82;filter:drop-shadow(0 1px 1px rgba(0,0,0,.22));transition:opacity var(--t-fast) ease,transform var(--t-fast) ease}
+.job.full .job-actions.emo-row .em{font-size:24px}
+.job-row.emo-row .btn:active .em{opacity:1;transform:scale(.92)}
 .rh-note{margin:0;font-size:13px;color:var(--ink-2)}
 .app-main>section.rw-panel:not([hidden]){animation:rwIn var(--t-slow) var(--out) both}
 @keyframes rwIn{from{opacity:0}}
@@ -3766,6 +3804,17 @@ function sendButtons(id, block) {
 // Group Chat (share menu: pick the group from the top row) next to Send to driver.
 // Posting to the group dispatches the job, just like Send to driver (Justin, 2026-12-03). History says Manual.
 const groupChatButton = (id) => (hasDrivers() ? `<button class="btn btn-secondary" type="button" data-act="dispatch" data-id="${esc(id)}">${icon('users', 'sm')}Group Chat</button>` : '');
+/* The card's buttons. With Route Helper on (Justin only for now) there are three, so they are big emojis
+   instead of words (Justin, 2026-12-20): 👥 Group Chat, 💬 Send to driver (yellow, widest), 🚐 Route Helper.
+   The words stay as each button's label for screen readers and the hover tip. */
+function jobActions(id) {
+  if (!rhAddOn()) return `<div class="job-actions job-row">${groupChatButton(id)}${sendButtons(id)}</div>`;
+  const b = (cls, act, em, label) => `<button class="btn ${cls} emo" type="button" data-act="${act}" data-id="${esc(id)}" aria-label="${label}" title="${label}"><span class="em" aria-hidden="true">${em}</span></button>`;
+  const send = hasDrivers()
+    ? b('btn-secondary', 'dispatch', '👥', 'Group Chat') + b('btn-primary', 'pick-driver', '💬', 'Send to driver')
+    : b('btn-primary', 'dispatch', '👥', 'Group Chat');
+  return `<div class="job-actions job-row emo-row">${send}${b('btn-secondary', 'rh-add', '🚐', 'Send to Route Helper')}</div>`;
+}
 const shownCards = new Set();
 const openCards = new Set(); // cards showing their text (tapped "Text")
 let enterIdx = 0;
@@ -3812,7 +3861,7 @@ function jobCard(id, r, full) {
       <span class="stop to"><b>${esc(D.name)}</b><span>${esc(D.address)}${unitTag(D)}</span></span>
     </button>
     <div class="job-more-box">${textEditor(id, r, 'card')}</div>
-    <div class="job-actions job-row">${groupChatButton(id)}${sendButtons(id)}</div>
+    ${jobActions(id)}
     </div>
   </article>`;
 }
@@ -3864,7 +3913,7 @@ function fullCard(id, r, { unseen, tags, chips, enter }) {
     <div class="job-facts">${facts.join('')}</div>
     ${r.notes ? `<p class="job-note">${icon('alert', 'sm')}<span>${esc(r.notes)}</span></p>` : ''}
     <div class="job-more-box">${textEditor(id, r, 'card')}</div>
-    <div class="job-actions job-row">${groupChatButton(id)}${sendButtons(id)}</div>
+    ${jobActions(id)}
     </div>
   </article>`;
 }
@@ -4143,7 +4192,6 @@ function jobMenu(id) {
       ${later
         ? `<button type="button" data-act="to-queue" data-id="${esc(id)}"><span class="em" aria-hidden="true">📥</span><span>Send to queue<small>Do it today instead</small></span></button>`
         : `<button type="button" data-act="schedule-later" data-id="${esc(id)}"><span class="em" aria-hidden="true">📅</span><span>Schedule for later<small>Pick another day</small></span></button>`}
-      ${rhAddOn() ? `<button type="button" data-act="rh-add" data-id="${esc(id)}"><span class="em" aria-hidden="true">🚐</span><span>Add to a driver\u2019s list<small>Puts the pickup on their Route Helper list</small></span></button>` : ''}
       <button type="button" class="danger" data-act="remove" data-id="${esc(id)}"><span class="em" aria-hidden="true">🗑️</span><span>Remove from queue<small>It won’t be dispatched. You can bring it back from Done.</small></span></button>
     </div>`);
 }
@@ -4470,24 +4518,68 @@ const rhAddOn = () => RH_ADD_EMAILS.includes(String((S.user && S.user.email) || 
 const RH = { drv: '', fromId: '' };
 // Route Helper's own key for a sign-in email (its ecUserKey of the part before @, lower case)
 const rhKey = (email) => String(email || '').split('@')[0].trim().toLowerCase().replace(/[.#$[\]/]/g, ',');
+/* Everyone in the Time Clock (timeclock/employees, readable by dispatchers), so a driver can be picked even
+   before they clock in (Justin, 2026-12-20). On the clock now (a van in timeclock/vehicle_claims) comes first, in
+   their van's RouteWatcher colour; the rest are greyed out but still pickable. Removed employees are left out. */
+function rhListenEmployees() {
+  if (RH.empsOn === S.sessionToken || !db) return; // once per sign-in (signing out stops every listener)
+  RH.empsOn = S.sessionToken;
+  listen(db.ref('timeclock/employees'), (snap) => { RH.emps = snap.val() || {}; RH.empsOk = true; rhRefresh(); }, () => { RH.empsOk = false; RH.empsOn = 0; rhRefresh(); });
+}
+const rhFirst = (n) => String(n || '').trim().split(/\s+/)[0];
+const rhCap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 function rhDrivers() {
   const out = {};
   const now = Date.now();
-  Object.values(sp.claims || {}).forEach((c) => {
+  Object.entries(sp.claims || {}).forEach(([id, c]) => {
     if (!c || typeof c !== 'object' || !c.email) return;
     if (typeof c.at === 'number' && now - c.at > CLAIM_MAX_MS) return;
     const key = rhKey(c.email);
     if (!key || out[key]) return;
-    const first = String(c.name || '').trim().split(/\s+/)[0];
-    const label = String(c.nickname || first || key);
-    out[key] = { key, label: label.charAt(0).toUpperCase() + label.slice(1), van: String(c.vehicleName || '') };
+    const gps = sp.vans[id];
+    out[key] = { key, on: true, label: rhCap(String(c.nickname || rhFirst(c.name) || key)), full: String(c.name || ''), van: String(c.vehicleName || (gps && gps.name) || ''), color: rhColor(gps && gps.color) };
   });
-  return Object.values(out).sort((a, b) => a.label.localeCompare(b.label));
+  const off = [];
+  Object.values(RH.emps || {}).forEach((e) => {
+    if (!e || typeof e !== 'object' || !e.email || e.removed === true || e.active === false) return;
+    const key = rhKey(e.email);
+    if (!key || out[key]) return;
+    out[key] = { key, on: false, label: rhCap(rhFirst(e.name) || key), full: String(e.name || ''), van: '', color: '' };
+    off.push(out[key]);
+  });
+  // Two people with the same first name: add the first letter of the last name to the ones not on the clock
+  const seen = {};
+  Object.values(out).forEach((x) => { const k = x.label.toLowerCase(); seen[k] = (seen[k] || 0) + 1; });
+  off.forEach((d) => {
+    if (seen[d.label.toLowerCase()] < 2) return;
+    const last = String(d.full).trim().split(/\s+/).slice(1).pop();
+    if (last) d.label += ` ${last.charAt(0).toUpperCase()}.`;
+  });
+  return Object.values(out).sort((x, y) => (y.on - x.on) || x.label.localeCompare(y.label));
 }
+// The van's colour in RouteWatcher (its Settings); vans with no GPS have none
+const rhColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c || '').trim()) ? String(c).trim() : '');
 function rhDriverChips() {
   const list = rhDrivers();
-  if (!list.length) return `<p class="rh-note">${sp.claimsOk === false ? 'The Time Clock list can\u2019t be read on this account.' : 'Nobody has a vehicle in the Time Clock right now.'}</p>`;
-  return list.map((d) => `<button class="chip-btn" type="button" data-act="rh-drv" data-key="${esc(d.key)}" aria-pressed="${RH.drv === d.key}">${esc(d.label)}${d.van ? `<small>${esc(d.van)}</small>` : ''}</button>`).join('');
+  if (!list.length) return `<p class="rh-note">${sp.claimsOk === false && RH.empsOk === false ? 'The Time Clock list can\u2019t be read on this account.' : RH.empsOk ? 'Nobody is in the Time Clock.' : 'Loading the Time Clock\u2026'}</p>`;
+  return list.map((d) => `<button class="rh-drv${d.on ? (d.color ? '' : ' nogps') : ' off'}" type="button" data-act="rh-drv" data-key="${esc(d.key)}" aria-pressed="${RH.drv === d.key}"${d.color ? ` style="--c:${esc(d.color)}"` : ''} title="${esc(d.full || d.label)}${d.on ? '' : ' (not clocked in)'}"><span class="rh-ab" aria-hidden="true">${esc(d.label.charAt(0))}</span><span class="rh-nm"><b>${esc(d.label)}</b><small>${esc(d.on ? d.van || 'On the clock' : 'Not clocked in')}</small></span><span class="rh-tick" aria-hidden="true">\u2713</span></button>`).join('');
+}
+/* Every driver fits on the screen with no scrolling: the tiles get smaller (more across, then no van line) until the
+   whole sheet fits, starting big each time it opens. */
+function rhFit() {
+  const box = $('#rh-drivers');
+  const body = $('#sheet-body');
+  if (!box || !body) return;
+  for (let d = 0; d <= 4; d++) {
+    box.dataset.d = d;
+    if (body.scrollHeight <= body.clientHeight + 1) break;
+  }
+}
+function rhRefresh() {
+  const box = $('#rh-drivers');
+  if (!box) return;
+  box.innerHTML = rhDriverChips();
+  rhFit();
 }
 function rhPickDriver(key) {
   RH.drv = RH.drv === key ? '' : key;
@@ -4500,6 +4592,7 @@ function rhPickDriver(key) {
 function rhJob(id) { return id ? S.pending[id] || S.done[id] || null : null; }
 function rhOpen(fromId) {
   if (!rhAddOn()) return;
+  rhListenEmployees();
   const r = rhJob(fromId);
   RH.fromId = r ? fromId : '';
   RH.drv = '';
@@ -4509,17 +4602,17 @@ function rhOpen(fromId) {
   const city = P.city || (c && c.city) || '';
   const names = Object.keys(S.lookup || {}).sort().slice(0, 3000).map((n) => `<option value="${esc(n)}"></option>`).join('');
   const to = [D.name, D.address].filter(Boolean).join(', ');
-  openSheet(r ? `Add #${r.ref_no} to a driver\u2019s list` : 'Add a stop to a driver\u2019s list', `<form class="rh-form" data-form="rh-add" autocomplete="off">
-    <div class="field"><label>Driver</label><div class="rh-drivers" id="rh-drivers" role="group" aria-label="Driver">${rhDriverChips()}</div></div>
+  openSheet(r ? `Send #${r.ref_no} to Route Helper` : 'Add a stop to a driver\u2019s list', `<form class="rh-form" data-form="rh-add" autocomplete="off">
+    <div class="field"><label class="rh-lbl">Pick the driver</label><div class="rh-drivers" id="rh-drivers" role="group" aria-label="Driver">${rhDriverChips()}</div></div>
     <div class="field"><label for="rh-name">${r ? 'Pickup contact' : 'Customer'}</label><input id="rh-name" list="rh-names" value="${esc(P.name || '')}" enterkeyhint="next"></div>
     <datalist id="rh-names">${names}</datalist>
-    <div class="field"><label for="rh-addr">Address</label><input id="rh-addr" value="${esc(P.address || '')}" enterkeyhint="next"></div>
-    <div class="field"><label for="rh-city">City</label><input id="rh-city" value="${esc(city)}" enterkeyhint="done"></div>
-    ${r ? `<p class="rh-note">It goes on their list as a pickup.${to ? ` The delivery recipient (${esc(to)}) is saved with it for the waybill.` : ''}</p>`
-      : '<div class="seg" role="radiogroup" aria-label="Stop type"><label><input type="radio" name="rh-type" value="pickup" checked><span>Pickup</span></label><label><input type="radio" name="rh-type" value="delivery"><span>Delivery</span></label></div>'}
-    <p class="rh-note">It goes at the top of their Route Helper list with no number. Nothing else on their list changes.</p>
+    <div class="rh-where"><div class="field"><label for="rh-addr">Address</label><input id="rh-addr" value="${esc(P.address || '')}" enterkeyhint="next"></div>
+    <div class="field"><label for="rh-city">City</label><input id="rh-city" value="${esc(city)}" enterkeyhint="done"></div></div>
+    ${r ? '' : '<div class="seg" role="radiogroup" aria-label="Stop type"><label><input type="radio" name="rh-type" value="pickup" checked><span>Pickup</span></label><label><input type="radio" name="rh-type" value="delivery"><span>Delivery</span></label></div>'}
+    <p class="rh-note">${r ? `A pickup at the top of their Route Helper list, with no number.${to ? ` The recipient (${esc(to)}) goes with it for the waybill.` : ''}` : 'It goes at the top of their Route Helper list, with no number.'} Nothing else on their list changes.</p>
     <button class="btn btn-primary block" type="submit" id="rh-go">Add to their list</button>
   </form>`, () => {
+    requestAnimationFrame(rhFit);
     const nm = $('#rh-name');
     if (nm) nm.addEventListener('input', () => {
       const k = S.lookup[lookupKey(nm.value)];
