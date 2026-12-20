@@ -1893,6 +1893,12 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 .rw-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#a7a59e;font-size:14px}
 .rw-msg[hidden]{display:none}
 body.rw-up .mic-fab,body.rw-up .mic-hear{display:none!important}
+/* Add to a driver's Route Helper list (rhOpen) */
+.rh-form{display:flex;flex-direction:column;gap:12px}
+.rh-form .field{margin:0}
+.rh-drivers{display:flex;flex-wrap:wrap;gap:6px}
+.rh-drivers .chip-btn small{margin-left:6px;opacity:.7;font-weight:500}
+.rh-note{margin:0;font-size:13px;color:var(--ink-2)}
 .app-main>section.rw-panel:not([hidden]){animation:rwIn var(--t-slow) var(--out) both}
 @keyframes rwIn{from{opacity:0}}
 .mt-map{flex:1;min-height:240px;border-radius:14px;border:1px solid var(--line-strong);overflow:hidden;background:#e8eef3}
@@ -2210,7 +2216,7 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
 
     <!-- Today: one column per driver, what each one got -->
     <section id="panel-today" hidden>
-      <div class="page-head"><h1>Today</h1><p id="td-sub"></p></div>
+      <div class="page-head"><h1>Today</h1><p id="td-sub"></p><button class="btn btn-secondary sm head-btn" type="button" data-act="rh-add" id="rh-add-today" hidden>+ Add stop</button></div>
       <div class="seg td-seg" id="td-seg" role="radiogroup" aria-label="Day"><label><input type="radio" name="td-day" value="today" checked><span>Today</span></label><label class="td-yday"><input type="radio" name="td-day" value="yesterday"><span>Yesterday<small class="td-hold">hold for more days</small></span></label><label class="td-range-l" hidden><input type="radio" name="td-day" value="range"><span id="td-range-t"></span></label></div>
       <div class="td-bar" id="td-bar"><label class="td-drvsel"><span class="td-dot all" id="td-dot"></span><span class="td-drvname" id="td-drvname">All drivers</span><select id="td-drv" aria-label="Filter by driver"><option value="">All drivers</option></select><svg class="td-caret" viewBox="0 0 12 8"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></label><div class="searchbox sb"><svg class="i"><use href="#i-search"/></svg><input id="td-q" type="search" placeholder="Search pickups, deliveries, #" aria-label="Search today's jobs" autocomplete="off" enterkeyhint="search"><button class="sb-go" type="button" data-act="sb-go" aria-label="Search: hide the keyboard and highlight the matches"><svg class="i"><use href="#i-search"/></svg></button></div></div>
       <div id="td-board"></div>
@@ -4137,6 +4143,7 @@ function jobMenu(id) {
       ${later
         ? `<button type="button" data-act="to-queue" data-id="${esc(id)}"><span class="em" aria-hidden="true">📥</span><span>Send to queue<small>Do it today instead</small></span></button>`
         : `<button type="button" data-act="schedule-later" data-id="${esc(id)}"><span class="em" aria-hidden="true">📅</span><span>Schedule for later<small>Pick another day</small></span></button>`}
+      ${rhAddOn() ? `<button type="button" data-act="rh-add" data-id="${esc(id)}"><span class="em" aria-hidden="true">🚐</span><span>Add to a driver\u2019s list<small>Puts the pickup on their Route Helper list</small></span></button>` : ''}
       <button type="button" class="danger" data-act="remove" data-id="${esc(id)}"><span class="em" aria-hidden="true">🗑️</span><span>Remove from queue<small>It won’t be dispatched. You can bring it back from Done.</small></span></button>
     </div>`);
 }
@@ -4450,6 +4457,135 @@ function rwReset() {
 if (window.ResizeObserver) { try { new ResizeObserver(() => { if (S.tab === 'map' && rwFrame) rwPlace(); }).observe(document.querySelector('.app-head')); } catch (e) { /* older phones: the resize event below */ } }
 addEventListener('resize', () => { if (S.tab === 'map' && rwFrame) rwPlace(); });
 
+/* ---------------- Add to a driver's Route Helper list (Justin, 2026-12-20) ----------------
+   Puts ONE stop on a driver's Route Helper list: saved_routes/<driver>/stops/<new id>, with no number, so it shows
+   at the top of their list as a new stop. It never writes the route itself (order, numbers), so the night-before
+   route and the stops the driver added stay exactly as they are. From a job, the stop is the pickup (where the
+   driver goes); the delivery recipient rides along on it (deliver_to) for the waybill.
+   Drivers come from the Time Clock: whoever has a vehicle now (GPS or not), by nickname. Their Route Helper list
+   is under the first part of the sign-in email they use for both apps (sheldon@... -> sheldon).
+   For now only justin@ec.com sees it (RH_ADD_EMAILS); Justin said every dispatcher may add once it's tested. */
+const RH_ADD_EMAILS = [MASTER_EMAIL];
+const rhAddOn = () => RH_ADD_EMAILS.includes(String((S.user && S.user.email) || '').trim().toLowerCase());
+const RH = { drv: '', fromId: '' };
+// Route Helper's own key for a sign-in email (its ecUserKey of the part before @, lower case)
+const rhKey = (email) => String(email || '').split('@')[0].trim().toLowerCase().replace(/[.#$[\]/]/g, ',');
+function rhDrivers() {
+  const out = {};
+  const now = Date.now();
+  Object.values(sp.claims || {}).forEach((c) => {
+    if (!c || typeof c !== 'object' || !c.email) return;
+    if (typeof c.at === 'number' && now - c.at > CLAIM_MAX_MS) return;
+    const key = rhKey(c.email);
+    if (!key || out[key]) return;
+    const first = String(c.name || '').trim().split(/\s+/)[0];
+    const label = String(c.nickname || first || key);
+    out[key] = { key, label: label.charAt(0).toUpperCase() + label.slice(1), van: String(c.vehicleName || '') };
+  });
+  return Object.values(out).sort((a, b) => a.label.localeCompare(b.label));
+}
+function rhDriverChips() {
+  const list = rhDrivers();
+  if (!list.length) return `<p class="rh-note">${sp.claimsOk === false ? 'The Time Clock list can\u2019t be read on this account.' : 'Nobody has a vehicle in the Time Clock right now.'}</p>`;
+  return list.map((d) => `<button class="chip-btn" type="button" data-act="rh-drv" data-key="${esc(d.key)}" aria-pressed="${RH.drv === d.key}">${esc(d.label)}${d.van ? `<small>${esc(d.van)}</small>` : ''}</button>`).join('');
+}
+function rhPickDriver(key) {
+  RH.drv = RH.drv === key ? '' : key;
+  const box = $('#rh-drivers');
+  if (box) box.innerHTML = rhDriverChips();
+  const d = rhDrivers().find((x) => x.key === RH.drv);
+  const b = $('#rh-go');
+  if (b) b.textContent = d ? `Add to ${d.label}\u2019s list` : 'Add to their list';
+}
+function rhJob(id) { return id ? S.pending[id] || S.done[id] || null : null; }
+function rhOpen(fromId) {
+  if (!rhAddOn()) return;
+  const r = rhJob(fromId);
+  RH.fromId = r ? fromId : '';
+  RH.drv = '';
+  const P = (r && r.pickup) || {};
+  const D = (r && r.delivery) || {};
+  const c = P.name ? S.lookup[lookupKey(P.name)] : null;
+  const city = P.city || (c && c.city) || '';
+  const names = Object.keys(S.lookup || {}).sort().slice(0, 3000).map((n) => `<option value="${esc(n)}"></option>`).join('');
+  const to = [D.name, D.address].filter(Boolean).join(', ');
+  openSheet(r ? `Add #${r.ref_no} to a driver\u2019s list` : 'Add a stop to a driver\u2019s list', `<form class="rh-form" data-form="rh-add" autocomplete="off">
+    <div class="field"><label>Driver</label><div class="rh-drivers" id="rh-drivers" role="group" aria-label="Driver">${rhDriverChips()}</div></div>
+    <div class="field"><label for="rh-name">${r ? 'Pickup contact' : 'Customer'}</label><input id="rh-name" list="rh-names" value="${esc(P.name || '')}" enterkeyhint="next"></div>
+    <datalist id="rh-names">${names}</datalist>
+    <div class="field"><label for="rh-addr">Address</label><input id="rh-addr" value="${esc(P.address || '')}" enterkeyhint="next"></div>
+    <div class="field"><label for="rh-city">City</label><input id="rh-city" value="${esc(city)}" enterkeyhint="done"></div>
+    ${r ? `<p class="rh-note">It goes on their list as a pickup.${to ? ` The delivery recipient (${esc(to)}) is saved with it for the waybill.` : ''}</p>`
+      : '<div class="seg" role="radiogroup" aria-label="Stop type"><label><input type="radio" name="rh-type" value="pickup" checked><span>Pickup</span></label><label><input type="radio" name="rh-type" value="delivery"><span>Delivery</span></label></div>'}
+    <p class="rh-note">It goes at the top of their Route Helper list with no number. Nothing else on their list changes.</p>
+    <button class="btn btn-primary block" type="submit" id="rh-go">Add to their list</button>
+  </form>`, () => {
+    const nm = $('#rh-name');
+    if (nm) nm.addEventListener('input', () => {
+      const k = S.lookup[lookupKey(nm.value)];
+      if (!k) return;
+      if (k.address) $('#rh-addr').value = k.address;
+      if (k.city) $('#rh-city').value = k.city;
+    });
+  });
+}
+async function rhSubmit(f) {
+  const d = rhDrivers().find((x) => x.key === RH.drv);
+  if (!d) { toast('Pick a driver first.', 'error'); return; }
+  const name = $('#rh-name').value.trim(), address = $('#rh-addr').value.trim(), city = $('#rh-city').value.trim();
+  if (!name || !address) { toast('Fill in the name and address.', 'error'); return; }
+  if (!db || !/^[^.#$[\]/]+$/.test(d.key)) { toast('That driver\u2019s list can\u2019t be found.', 'error'); return; }
+  const r = rhJob(RH.fromId);
+  const typeIn = f.querySelector('input[name=rh-type]:checked');
+  const type = r ? 'pickup' : (typeIn && typeIn.value === 'delivery' ? 'delivery' : 'pickup');
+  const btn = $('#rh-go');
+  if (btn) btn.disabled = true;
+  try {
+    // Only this driver's stops (never the route above them): one stop added, nothing else written
+    const stops = db.ref(`developer/route_planner/saved_routes/${d.key}/stops`);
+    // Same rule as Route Helper: the same customer can't be on the list twice while not done yet.
+    // With no answer in 8 s (weak signal) the stop is added anyway.
+    const cur = await Promise.race([stops.once('value').then((sn) => sn.val() || {}), new Promise((res) => setTimeout(() => res(null), 8000))]);
+    const want = name.toLowerCase();
+    if (cur && Object.values(cur).some((x) => x && x.status === 'pending_pickup' && String(x.name || '').trim().toLowerCase() === want)) {
+      toast(`${name} is already on ${d.label}\u2019s list.`, 'error', 6000);
+      return;
+    }
+    const stop = {
+      name, pickup_location: address, city, status: 'pending_pickup', timestamp: Date.now(), created_by: 'Dispatch',
+      box_qty: 0, piece_qty: 0, envelope_qty: 0, skid_qty: 0, weight_lbs: 0, other_details: '', type,
+      from_dispatch: { by: String(S.user.email || ''), at: TS }
+    };
+    const P = (r && r.pickup) || {};
+    if (r) {
+      stop.from_dispatch.request = RH.fromId;
+      if (r.ref_no != null) stop.from_dispatch.ref_no = r.ref_no;
+      // Who it's going to, for the waybill (the driver doesn't drive there with this stop)
+      const D = r.delivery || {};
+      if (D.name || D.address) {
+        stop.deliver_to = { name: String(D.name || ''), address: String(D.address || ''), city: String(D.city || '') };
+        const du = legUnit(D);
+        if (du) stop.deliver_to.unit = clampText(du, 60);
+      }
+    }
+    // A known map spot for this exact address: the job's own, else the saved customer's
+    const c = S.lookup[lookupKey(name)];
+    const same = (x) => !!x && oneLine(x.address || '') === oneLine(address);
+    if (r && same(P) && P.lat != null) { stop.lat = P.lat; stop.lng = P.lng; }
+    else if (same(c) && typeof c.lat === 'number' && typeof c.lng === 'number') { stop.lat = c.lat; stop.lng = c.lng; }
+    const u = r && same(P) ? legUnit(P) : (same(c) && c.unit ? oneLine(c.unit) : '');
+    if (u) stop.other_details = clampText(u, 200);
+    const ref = stops.push();
+    await ref.set(stop);
+    closeSheet();
+    toast(`Added ${name} to ${d.label}\u2019s Route Helper list`, 'ok', 4000);
+  } catch (err) {
+    toast(`Couldn\u2019t add it: ${friendlyError(err)}`, 'error', 9000);
+  } finally {
+    if (btn && btn.isConnected) btn.disabled = false;
+  }
+}
+
 function switchTab(tab) {
   S.tab = tab;
   $$('.tab[data-tab], #set-btn').forEach((b) => { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -4459,6 +4595,7 @@ function switchTab(tab) {
   if (tab === 'map' && !rw) mtStart(); else mtStop();
   $('#qbar').hidden = false;
   if (tab === 'settings') renderSettings();
+  const rhBtn = $('#rh-add-today'); if (rhBtn) rhBtn.hidden = !rhAddOn();
   if (tab === 'queue') queueStick = true;
   renderAll();
   if (tab !== 'queue') { window.scrollTo(0, 0); fitQueue(); qMenuClose(); }
@@ -8324,6 +8461,7 @@ document.addEventListener('submit', async (e) => {
   const f = e.target.closest('form[data-form]');
   if (!f) return;
   e.preventDefault();
+  if (f.dataset.form === 'rh-add') { await rhSubmit(f); return; }
   const ins = $$('input', f);
   if (f.dataset.form === 'add-driver') {
     const name = ins[0].value.trim();
@@ -8855,6 +8993,8 @@ document.addEventListener('click', async (e) => {
     }
     case 'signout': signOut(); break;
     case 'rw-reload': rwReset(); rwSet(S.tab === 'map' && rwOn()); break;
+    case 'rh-add': rhOpen(id || ''); break;
+    case 'rh-drv': rhPickDriver(el.dataset.key); break;
     case 'mp-clear': if (S.mainPhone && S.mainPhone.dev) setMainPhoneFor(S.mainPhone.dev, false); break;
     case 'signout-ask': if (await confirmSheet('Sign out?', 'New requests won\u2019t alert on this phone while you\u2019re signed out.', 'Sign out', true)) signOut(); break;
     case 'recheck': handleUser(auth.currentUser); break;
