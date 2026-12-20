@@ -1893,17 +1893,18 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       // top bar, and on a short laptop screen it is drawn 560 tall and shrunk to fit
       const rwView = async () => {
         const fr = pg.frames().find((f) => /RouteWatcher/.test(f.url()));
-        const inner = await fr.evaluate(() => ({ w: innerWidth, h: innerHeight, desk: matchMedia('(min-width: 1200px) and (min-height: 560px)').matches }));
+        const inner = await fr.evaluate(() => ({ iw: innerWidth, ih: innerHeight, desk: matchMedia('(min-width: 1200px) and (min-height: 560px)').matches }));
         const out = await pg.evaluate(() => { const f = document.getElementById('rw-frame').getBoundingClientRect(), n = document.querySelector('.tabbar').getBoundingClientRect(), dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || 0; return { top: f.top, bottom: f.bottom, nav: n.top - dock, w: f.width, vw: innerWidth }; });
         return Object.assign(out, inner);
       };
       for (const [w, h] of [[1440, 900], [1366, 600], [1280, 520]]) {
         await pg.setViewportSize({ width: w, height: h });
-        await pg.waitForFunction((x) => Math.round(document.getElementById('rw-frame').getBoundingClientRect().width) === x, w);
-        await pg.waitForTimeout(150);
-        const v = await rwView();
-        assert.ok(v.desk && v.w >= v.vw - 1 && v.top === 0 && Math.abs(v.bottom - v.nav) <= 1.5, `${w}x${h}: Route Watcher's computer layout, from the top of the screen to the bottom buttons: ${JSON.stringify(v)}`);
-        if (w === 1440) { assert.strictEqual(v.h, Math.round(v.bottom - v.top), 'tall enough: not shrunk'); await shot(pg, 'map-routewatcher-computer'); }
+        // The page lays itself out again on its next frame after the window changes size: give it a moment
+        const good = (v) => v.desk && Math.abs(v.w - v.vw) <= 1.5 && v.top === 0 && Math.abs(v.bottom - v.nav) <= 1.5 && (w !== 1440 || Math.abs(v.ih - (v.bottom - v.top)) <= 1);
+        let v = await rwView();
+        for (let i = 0; i < 50 && !good(v); i++) { await pg.waitForTimeout(100); v = await rwView(); }
+        assert.ok(good(v), `${w}x${h}: Route Watcher's computer layout, from the top of the screen to the bottom buttons: ${JSON.stringify(v)}`);
+        if (w === 1440) { assert.strictEqual(v.iw, 1440, 'tall enough: not shrunk'); await shot(pg, 'map-routewatcher-computer'); }
         if (w === 1280) await shot(pg, 'map-routewatcher-laptop');
       }
       // A phone again: below the top bar, as before

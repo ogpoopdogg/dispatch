@@ -1888,7 +1888,7 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 .mt-wrap{position:relative;flex:1;min-height:240px;display:flex}
 /* Map button = the real Route Watcher (Justin, 2026-12-20): its live page fills the space between the pinned top
    and the bottom bar, full width on phones and computers, exactly as it looks on its own */
-.rw-panel{position:fixed;left:0;right:0;top:var(--rw-top,110px);bottom:calc(var(--nav-h) + var(--safe-b) + var(--dock-h,0px));z-index:20;background:#090a10}
+.rw-panel{position:fixed;left:0;right:0;overflow:hidden;top:var(--rw-top,110px);bottom:calc(var(--nav-h) + var(--safe-b) + var(--dock-h,0px));z-index:20;background:#090a10}
 .rw-panel iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:transparent}
 .rw-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#a7a59e;font-size:14px}
 .rw-msg[hidden]{display:none}
@@ -4523,8 +4523,10 @@ function rwReset() {
   if (rwFrame) rwFrame.remove();
   rwFrame = null; rwFor = '';
 }
-if (window.ResizeObserver) { try { new ResizeObserver(() => { if (S.tab === 'map' && rwFrame) rwPlace(); }).observe(document.querySelector('.app-head')); } catch (e) { /* older phones: the resize event below */ } }
-addEventListener('resize', () => { if (S.tab === 'map' && rwFrame) rwPlace(); });
+// The top bar or the space for Route Watcher changed size (a turned phone, a resized window, an alert banner):
+// place it again, and once more on the next frame when the page has settled
+if (window.ResizeObserver) { try { const ro = new ResizeObserver(() => { if (S.tab === 'map' && rwFrame) rwPlace(); }); ro.observe(document.querySelector('.app-head')); ro.observe(document.getElementById('panel-rw')); } catch (e) { /* older phones: the resize event below */ } }
+addEventListener('resize', () => { if (S.tab === 'map' && rwFrame) { rwPlace(); requestAnimationFrame(rwPlace); } });
 
 /* ---------------- Add to a driver's Route Helper list (Justin, 2026-12-20) ----------------
    Puts ONE stop on a driver's Route Helper list: saved_routes/<driver>/stops/<new id>, with no number, so it shows
