@@ -1865,6 +1865,36 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
+    // Map button = Route Watcher for justin@ec.com: its live page fills the space between the top and the bottom bar,
+    // loaded once and kept while other tabs are used; the old Map page and its GPS polling stay off
+    {
+      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
+      const pg = pm.page;
+      let rwLoads = 0;
+      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => { rwLoads++; r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>RW</title><body style="margin:0;background:#123">Route Watcher</body>' }); });
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      assert.strictEqual(await pg.locator('#rw-frame').count(), 0, 'nothing loads until Map is opened');
+      await pg.click('.tabbar [data-tab=map]');
+      await pg.waitForSelector('#panel-rw:not([hidden]) #rw-frame');
+      assert.strictEqual(await pg.getAttribute('#rw-frame', 'src'), 'https://app.eandccourier.ca/RouteWatcher/index.html');
+      await pg.waitForSelector('#rw-msg[hidden]', { state: 'attached' });
+      assert.ok(await pg.evaluate(() => document.getElementById('panel-map').hidden), 'the old Map page stays hidden');
+      assert.strictEqual(await pg.evaluate(() => mt.poll), 0, 'the old map does not poll GPS');
+      const box = await pg.evaluate(() => { const f = document.getElementById('rw-frame').getBoundingClientRect(), h = document.querySelector('.app-head').getBoundingClientRect(), n = document.querySelector('.tabbar').getBoundingClientRect(), dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || 0; return { top: f.top, head: h.bottom, bottom: f.bottom, nav: n.top - dock, w: f.width }; });
+      assert.ok(Math.abs(box.top - box.head) <= 1 && Math.abs(box.bottom - box.nav) <= 1 && box.w === 390, `Route Watcher fills the space between the top and the bottom bar (and any alert banner above it): ${JSON.stringify(box)}`);
+      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.getElementById('mic-fab')).display), 'none', 'the dispatch mic button stays off Route Watcher');
+      await shot(pg, 'map-routewatcher');
+      await pg.click('.tabbar [data-tab=done]');
+      await pg.waitForSelector('#panel-rw[hidden]', { state: 'attached' });
+      await pg.click('.tabbar [data-tab=map]');
+      await pg.waitForSelector('#panel-rw:not([hidden])');
+      assert.strictEqual(rwLoads, 1, 'kept open between tabs, not loaded again');
+      await pg.setViewportSize({ width: 1440, height: 900 });
+      await pg.waitForFunction(() => document.getElementById('rw-frame').getBoundingClientRect().width === 1440);
+      await shot(pg, 'map-routewatcher-computer');
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
     console.log('dispatch smoke test passed');
   } finally {
     await browser.close();
