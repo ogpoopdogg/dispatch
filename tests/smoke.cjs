@@ -1907,14 +1907,30 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
           van_7: { ek: 'matt@ec,com', email: 'matt@ec.com', name: 'Matt Jones', vehicleName: 'Van 7', at: Date.now() - 600000 },
           old: { ek: 'gone@ec,com', email: 'gone@ec.com', name: 'Gone Guy', vehicleName: 'Van 9', at: Date.now() - 20 * 3600000 }
         });
+        window.__fakeDb.put('developer/dispatch_dashboard/drivers/g1', { name: 'Van 3', color: '#ef4444' });
         window.__fakeDb.put('developer/route_planner/saved_routes/matt', { label: 'Matt', order: ['s1'], assignedIndices: { s1: 1 }, isFinalized: true, stops: { s1: { name: 'Lake Clinic', pickup_location: '5 Lake Rd', city: 'Brandon', status: 'pending_pickup', timestamp: 1 } } });
       });
-      // The job's menu has the new item
+      // Route Helper is the third button on the job card (after Group Chat and Send to driver), not in the ⋯ menu
       await pg.evaluate(() => jobMenu('r1'));
-      await pg.waitForSelector('#sheet-body [data-act=rh-add][data-id=r1]');
-      await pg.click('#sheet-body [data-act=rh-add][data-id=r1]');
+      await pg.waitForSelector('#sheet-body .menu-list');
+      assert.strictEqual(await pg.locator('#sheet-body [data-act=rh-add]').count(), 0, 'not in the menu any more');
+      await pg.evaluate(() => closeSheet());
+      await pg.waitForFunction(() => !sheetOpen);
+      await pg.click('#queue-list .qrow[data-id=r1]');
+      await pg.waitForSelector('#queue-list .job.full[data-id=r1]');
+      const card = pg.locator('#queue-list .job.full[data-id=r1] .job-actions');
+      assert.deepStrictEqual(await card.locator('button').evaluateAll((b) => b.map((x) => x.dataset.act)), ['dispatch', 'pick-driver', 'rh-add'], 'Group Chat, Send to driver, Route Helper');
+      const rows = await card.locator('button').evaluateAll((b) => b.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.right)]; }));
+      assert.ok(rows.every((r) => r[0] === rows[0][0]), 'all three on one row');
+      assert.ok(rows[2][1] <= (await pg.evaluate(() => innerWidth)), 'Route Helper fits on the screen');
+      assert.deepStrictEqual(await card.locator('button').evaluateAll((b) => b.map((x) => x.textContent.trim() + ' ' + x.getAttribute('aria-label'))), ['\u{1F465} Group Chat', '\u{1F4AC} Send to driver', '\u{1F690} Send to Route Helper'], 'emojis instead of words, the words stay as labels');
+      await shot(pg, 'rh-card');
+      await card.locator('[data-act=rh-add]').click();
       await pg.waitForSelector('#sheet-body form[data-form=rh-add]');
-      assert.deepStrictEqual(await pg.$$eval('#rh-drivers [data-act=rh-drv]', (b) => b.map((x) => x.textContent)), ['MattVan 7', 'ShelVan 3'], 'drivers with a vehicle now, by nickname (else first name); a claim older than 16 hours is left out');
+      assert.deepStrictEqual(await pg.$$eval('#rh-drivers [data-act=rh-drv] .rh-nm', (b) => b.map((x) => x.innerText.replace(/\s+/g, ' '))), ['Matt Van 7', 'Shel Van 3'], 'drivers with a vehicle now, by nickname (else first name); a claim older than 16 hours is left out');
+      assert.strictEqual(await pg.$eval('#rh-drivers [data-key="sheldon,b"]', (b) => b.style.getPropertyValue('--c')), '#ef4444', 'Shel in his van colour from RouteWatcher');
+      assert.ok(await pg.$eval('#rh-drivers [data-key=matt]', (b) => b.classList.contains('nogps')), 'a van with no GPS stays grey');
+      assert.ok((await pg.$eval('#rh-drivers [data-key=matt]', (b) => b.getBoundingClientRect().height)) >= 60, 'big enough to tap');
       assert.strictEqual(await pg.inputValue('#rh-name'), 'Acme Supply', 'the pickup contact');
       assert.strictEqual(await pg.inputValue('#rh-addr'), '12 Main St');
       assert.strictEqual(await pg.inputValue('#rh-city'), 'Brandon', 'city from the saved customer');

@@ -1896,8 +1896,23 @@ body.rw-up .mic-fab,body.rw-up .mic-hear{display:none!important}
 /* Add to a driver's Route Helper list (rhOpen) */
 .rh-form{display:flex;flex-direction:column;gap:12px}
 .rh-form .field{margin:0}
-.rh-drivers{display:flex;flex-wrap:wrap;gap:6px}
-.rh-drivers .chip-btn small{margin-left:6px;opacity:.7;font-weight:500}
+/* Pick the driver: big tiles, two across, in the van's RouteWatcher colour (grey: no GPS) */
+.rh-form .rh-lbl{font-size:15.5px;font-weight:800;color:var(--ink)}
+.rh-drivers{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.rh-drv{--c:#8a8f98;position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:62px;padding:8px 10px;border:2px solid color-mix(in srgb,var(--c) 55%,var(--line-strong));border-left:7px solid var(--c);border-radius:12px;background:color-mix(in srgb,var(--c) 9%,var(--surface));color:var(--ink);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform var(--t-fast) ease,background var(--t-fast) ease,box-shadow var(--t-fast) ease}
+.rh-drv:active{transform:scale(.97)}
+.rh-ab{flex:none;width:36px;height:36px;border-radius:10px;background:var(--c);color:#fff;font-size:18px;font-weight:800;display:grid;place-items:center;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.rh-nm{flex:1;min-width:0;line-height:1.15}
+.rh-nm b{display:block;font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rh-nm small{display:block;font-size:12.5px;font-weight:650;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rh-tick{display:none;flex:none;width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;font-size:15px;font-weight:900;place-items:center}
+.rh-drv[aria-pressed=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) 24%,var(--surface));box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 35%,transparent)}
+.rh-drv[aria-pressed=true] .rh-tick{display:grid}
+/* Emoji buttons (Group Chat, Send to driver, Route Helper): Send to driver is the widest */
+.job-row.emo-row .btn{flex:1 1 0;padding:0}
+.job-row.emo-row .btn-primary{flex:1.6 1 0}
+.job-row.emo-row .em{margin:0;font-size:25px;line-height:1}
+.job.full .job-actions.emo-row .em{font-size:31px}
 .rh-note{margin:0;font-size:13px;color:var(--ink-2)}
 .app-main>section.rw-panel:not([hidden]){animation:rwIn var(--t-slow) var(--out) both}
 @keyframes rwIn{from{opacity:0}}
@@ -3766,6 +3781,17 @@ function sendButtons(id, block) {
 // Group Chat (share menu: pick the group from the top row) next to Send to driver.
 // Posting to the group dispatches the job, just like Send to driver (Justin, 2026-12-03). History says Manual.
 const groupChatButton = (id) => (hasDrivers() ? `<button class="btn btn-secondary" type="button" data-act="dispatch" data-id="${esc(id)}">${icon('users', 'sm')}Group Chat</button>` : '');
+/* The card's buttons. With Route Helper on (Justin only for now) there are three, so they are big emojis
+   instead of words (Justin, 2026-12-20): 👥 Group Chat, 💬 Send to driver (yellow, widest), 🚐 Route Helper.
+   The words stay as each button's label for screen readers and the hover tip. */
+function jobActions(id) {
+  if (!rhAddOn()) return `<div class="job-actions job-row">${groupChatButton(id)}${sendButtons(id)}</div>`;
+  const b = (cls, act, em, label) => `<button class="btn ${cls} emo" type="button" data-act="${act}" data-id="${esc(id)}" aria-label="${label}" title="${label}"><span class="em" aria-hidden="true">${em}</span></button>`;
+  const send = hasDrivers()
+    ? b('btn-secondary', 'dispatch', '👥', 'Group Chat') + b('btn-primary', 'pick-driver', '💬', 'Send to driver')
+    : b('btn-primary', 'dispatch', '👥', 'Group Chat');
+  return `<div class="job-actions job-row emo-row">${send}${b('btn-secondary', 'rh-add', '🚐', 'Send to Route Helper')}</div>`;
+}
 const shownCards = new Set();
 const openCards = new Set(); // cards showing their text (tapped "Text")
 let enterIdx = 0;
@@ -3812,7 +3838,7 @@ function jobCard(id, r, full) {
       <span class="stop to"><b>${esc(D.name)}</b><span>${esc(D.address)}${unitTag(D)}</span></span>
     </button>
     <div class="job-more-box">${textEditor(id, r, 'card')}</div>
-    <div class="job-actions job-row">${groupChatButton(id)}${sendButtons(id)}</div>
+    ${jobActions(id)}
     </div>
   </article>`;
 }
@@ -3864,7 +3890,7 @@ function fullCard(id, r, { unseen, tags, chips, enter }) {
     <div class="job-facts">${facts.join('')}</div>
     ${r.notes ? `<p class="job-note">${icon('alert', 'sm')}<span>${esc(r.notes)}</span></p>` : ''}
     <div class="job-more-box">${textEditor(id, r, 'card')}</div>
-    <div class="job-actions job-row">${groupChatButton(id)}${sendButtons(id)}</div>
+    ${jobActions(id)}
     </div>
   </article>`;
 }
@@ -4143,7 +4169,6 @@ function jobMenu(id) {
       ${later
         ? `<button type="button" data-act="to-queue" data-id="${esc(id)}"><span class="em" aria-hidden="true">📥</span><span>Send to queue<small>Do it today instead</small></span></button>`
         : `<button type="button" data-act="schedule-later" data-id="${esc(id)}"><span class="em" aria-hidden="true">📅</span><span>Schedule for later<small>Pick another day</small></span></button>`}
-      ${rhAddOn() ? `<button type="button" data-act="rh-add" data-id="${esc(id)}"><span class="em" aria-hidden="true">🚐</span><span>Add to a driver\u2019s list<small>Puts the pickup on their Route Helper list</small></span></button>` : ''}
       <button type="button" class="danger" data-act="remove" data-id="${esc(id)}"><span class="em" aria-hidden="true">🗑️</span><span>Remove from queue<small>It won’t be dispatched. You can bring it back from Done.</small></span></button>
     </div>`);
 }
@@ -4473,21 +4498,24 @@ const rhKey = (email) => String(email || '').split('@')[0].trim().toLowerCase().
 function rhDrivers() {
   const out = {};
   const now = Date.now();
-  Object.values(sp.claims || {}).forEach((c) => {
+  Object.entries(sp.claims || {}).forEach(([id, c]) => {
     if (!c || typeof c !== 'object' || !c.email) return;
     if (typeof c.at === 'number' && now - c.at > CLAIM_MAX_MS) return;
     const key = rhKey(c.email);
     if (!key || out[key]) return;
     const first = String(c.name || '').trim().split(/\s+/)[0];
     const label = String(c.nickname || first || key);
-    out[key] = { key, label: label.charAt(0).toUpperCase() + label.slice(1), van: String(c.vehicleName || '') };
+    const gps = sp.vans[id];
+    out[key] = { key, label: label.charAt(0).toUpperCase() + label.slice(1), van: String(c.vehicleName || (gps && gps.name) || ''), color: rhColor(gps && gps.color) };
   });
   return Object.values(out).sort((a, b) => a.label.localeCompare(b.label));
 }
+// The van's colour in RouteWatcher (its Settings); vans with no GPS have none and stay grey
+const rhColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c || '').trim()) ? String(c).trim() : '');
 function rhDriverChips() {
   const list = rhDrivers();
   if (!list.length) return `<p class="rh-note">${sp.claimsOk === false ? 'The Time Clock list can\u2019t be read on this account.' : 'Nobody has a vehicle in the Time Clock right now.'}</p>`;
-  return list.map((d) => `<button class="chip-btn" type="button" data-act="rh-drv" data-key="${esc(d.key)}" aria-pressed="${RH.drv === d.key}">${esc(d.label)}${d.van ? `<small>${esc(d.van)}</small>` : ''}</button>`).join('');
+  return list.map((d) => `<button class="rh-drv${d.color ? '' : ' nogps'}" type="button" data-act="rh-drv" data-key="${esc(d.key)}" aria-pressed="${RH.drv === d.key}"${d.color ? ` style="--c:${esc(d.color)}"` : ''}><span class="rh-ab" aria-hidden="true">${esc(d.label.charAt(0))}</span><span class="rh-nm"><b>${esc(d.label)}</b><small>${esc(d.van || 'No van name')}</small></span><span class="rh-tick" aria-hidden="true">✓</span></button>`).join('');
 }
 function rhPickDriver(key) {
   RH.drv = RH.drv === key ? '' : key;
@@ -4509,8 +4537,8 @@ function rhOpen(fromId) {
   const city = P.city || (c && c.city) || '';
   const names = Object.keys(S.lookup || {}).sort().slice(0, 3000).map((n) => `<option value="${esc(n)}"></option>`).join('');
   const to = [D.name, D.address].filter(Boolean).join(', ');
-  openSheet(r ? `Add #${r.ref_no} to a driver\u2019s list` : 'Add a stop to a driver\u2019s list', `<form class="rh-form" data-form="rh-add" autocomplete="off">
-    <div class="field"><label>Driver</label><div class="rh-drivers" id="rh-drivers" role="group" aria-label="Driver">${rhDriverChips()}</div></div>
+  openSheet(r ? `Send #${r.ref_no} to Route Helper` : 'Add a stop to a driver\u2019s list', `<form class="rh-form" data-form="rh-add" autocomplete="off">
+    <div class="field"><label class="rh-lbl">Pick the driver</label><div class="rh-drivers" id="rh-drivers" role="group" aria-label="Driver">${rhDriverChips()}</div></div>
     <div class="field"><label for="rh-name">${r ? 'Pickup contact' : 'Customer'}</label><input id="rh-name" list="rh-names" value="${esc(P.name || '')}" enterkeyhint="next"></div>
     <datalist id="rh-names">${names}</datalist>
     <div class="field"><label for="rh-addr">Address</label><input id="rh-addr" value="${esc(P.address || '')}" enterkeyhint="next"></div>
