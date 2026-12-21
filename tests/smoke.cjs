@@ -1952,7 +1952,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('.tabbar [data-tab=today]');
       await pg.waitForSelector('#panel-today:not([hidden])');
       assert.strictEqual(await pg.locator('#panel-today [data-act=rp-open]').count(), 0, 'no Routes button on Today');
-      assert.ok(await pg.isVisible('#rh-add-today'), '+ Add stop stays');
+      assert.strictEqual(await pg.locator('#panel-today [data-act=rh-add]').count(), 0, 'no + Add stop on Today either (New dispatch has 🚐)');
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
@@ -2127,10 +2127,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForSelector('.toast:has-text("Acme Supply is already on Matt")');
       assert.strictEqual(Object.keys(await pg.evaluate(() => window.__fakeDb.get('developer/route_planner/saved_routes/matt/stops'))).length, 2);
       await pg.evaluate(() => closeSheet());
-      // Today: "+ Add stop" for any customer; a dot in the email becomes a comma, as Route Helper keys it
-      await pg.click('.tabbar [data-tab=today]');
-      await pg.waitForSelector('#rh-add-today:not([hidden])');
-      await pg.click('#rh-add-today');
+      // The form with no job (any customer); a dot in the email becomes a comma, as Route Helper keys it
+      await pg.evaluate(() => rhOpen(''));
       await pg.waitForSelector('#sheet-body form[data-form=rh-add] input[name=rh-type]');
       await pg.click('#rh-drivers [data-key="sheldon,b"]');
       await pg.fill('#rh-name', 'Acme Supply');
@@ -2182,8 +2180,6 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForSelector('#sheet-body .menu-list');
       assert.strictEqual(await pg.locator('#sheet-body [data-act=rh-add]').count(), 0);
       await pg.evaluate(() => closeSheet());
-      await pg.click('.tabbar [data-tab=today]');
-      assert.ok(await pg.evaluate(() => document.getElementById('rh-add-today').hidden));
       await pg.close();
     }
     console.log('dispatch smoke test passed');
