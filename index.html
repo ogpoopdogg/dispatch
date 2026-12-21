@@ -224,9 +224,9 @@ button.kpi:hover,button.kpi:active{background:var(--surface-2)}
 /* ---------- Bottom navigation ---------- */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--glass);-webkit-backdrop-filter:saturate(170%) blur(16px);backdrop-filter:saturate(170%) blur(16px);border-top:1px solid var(--glass-line);padding-bottom:var(--safe-b)}
 .tabbar-in{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.15fr) minmax(0,1.15fr);height:var(--nav-h);padding:0 4px}
-.tab{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--ink-3);font-size:12px;font-weight:700;letter-spacing:.02em;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color var(--t-fast) ease}
+.tab{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--ink-2);font-size:12.5px;font-weight:800;letter-spacing:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color var(--t-fast) ease}
 .tab .ti{display:grid;place-items:center;width:48px;height:28px;border-radius:99px;transition:background-color var(--t) var(--ease),color var(--t-fast) ease,transform var(--t-slow) var(--spring)}
-.tab .i{width:19px;height:19px}
+.tab .i{width:24px;height:24px;stroke-width:2.2}
 .tab:hover .ti{background:var(--surface-3)}
 .tab[aria-current=page]{color:var(--ink)}
 .tab[aria-current=page] .ti{background:var(--yellow);color:#000;transform:translateY(-1px);box-shadow:0 4px 12px -4px rgba(255,209,0,.6)}
@@ -1364,26 +1364,18 @@ body:not(.voice-on) [data-nd] input:not([type=number]):not([data-nd-unit]):focus
 /* New dispatch: Pickup leg warm yellow, Delivery leg cool blue */
 [data-theme=light] .nd-route{background:linear-gradient(180deg,#fffbe6,#fff 48%,#f3f7ff);border-color:#e6dfc4;box-shadow:0 1px 0 #fff inset,0 4px 12px -8px rgba(20,18,10,.25)}
 [data-theme=light] .nd-leg.to>h3{color:var(--blue-ink)}
-/* Bottom bar: every tab has its own color, the chosen one fills in */
+/* Bottom bar: each icon keeps its own colour; the open one gets ONE simple highlight, the same for every tab
+   (Justin, 2026-12-20: the coloured fills looked cheesy). Bigger icons and bolder words, same bar height. */
 .tabbar{box-shadow:0 -8px 24px -12px rgba(20,18,10,.25)}
-.tab[data-tab=messages] .i{color:var(--blue,#1f6feb)}
+.tab[data-tab=messages] .i,#msg-btn .i{color:var(--blue,#1f6feb)}
 .tab[data-tab=done] .i{color:var(--ok)}
 .tab[data-tab=scheduled] .i{color:var(--purple,#7048e8)}
-.tab[data-tab=messages][aria-current=page] .ti{background:var(--blue,#1f6feb);box-shadow:0 4px 12px -4px rgba(31,111,235,.6)}
-.tab[data-tab=done][aria-current=page] .ti{background:var(--ok);box-shadow:0 4px 12px -4px rgba(17,128,60,.55)}
 .tab[data-tab=today] .i{color:#7c3aed}
 .tab[data-tab=map] .i{color:#0d9488}
-.tab[data-tab=today][aria-current=page] .ti{background:#7c3aed;color:#fff;box-shadow:0 4px 12px -4px rgba(124,58,237,.6)}
-.tab[data-tab=map][aria-current=page] .ti{background:#0d9488;color:#fff;box-shadow:0 4px 12px -4px rgba(13,148,136,.6)}
-.tab[data-tab=today][aria-current=page] .i,.tab[data-tab=map][aria-current=page] .i{color:#fff}
-.tab[data-tab=scheduled][aria-current=page] .ti{background:var(--purple,#7048e8);box-shadow:0 4px 12px -4px rgba(112,72,232,.55)}
-.tab[data-tab=messages][aria-current=page] .i,.tab[data-tab=done][aria-current=page] .i,.tab[data-tab=scheduled][aria-current=page] .i{color:#fff}
-.tab[aria-current=page] .ti{animation:tabPop .38s var(--spring)}
-/* Messages open: its button lights up blue with a slow soft glow (it's a panel, not a page, so it's lit by body.msgs-up) */
-body.msgs-up #msg-btn{color:var(--ink)}
-body.msgs-up #msg-btn .ti{background:var(--blue,#1f6feb);transform:translateY(-1px);box-shadow:0 4px 12px -4px rgba(31,111,235,.6);animation:tabPop .38s var(--spring),msgGlow 2s ease-in-out .38s infinite}
-body.msgs-up #msg-btn .i{color:#fff;stroke-width:2.3}
-@keyframes msgGlow{0%,100%{box-shadow:0 0 0 0 rgba(31,111,235,.55),0 4px 12px -4px rgba(31,111,235,.6)}50%{box-shadow:0 0 0 7px rgba(31,111,235,0),0 0 18px 3px rgba(31,111,235,.55)}}
+.tab[data-tab][aria-current=page],body.msgs-up #msg-btn{color:var(--ink)}
+.tab[data-tab][aria-current=page] .ti,body.msgs-up #msg-btn .ti{background:rgba(255,209,0,.3);box-shadow:inset 0 0 0 1.5px rgba(214,168,0,.85);transform:translateY(-1px);animation:tabPop .3s var(--spring)}
+:root:not([data-theme=light]) .tab[data-tab][aria-current=page] .ti,:root:not([data-theme=light]) body.msgs-up #msg-btn .ti{background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1.5px rgba(255,209,0,.8)}
+.tab[data-tab][aria-current=page] .i,body.msgs-up #msg-btn .i{stroke-width:2.5}
 .tab.has-jobs .ti{animation:tabGlow 1.3s ease-in-out infinite}
 @keyframes tabPop{0%{transform:scale(.8)}100%{transform:translateY(-1px) scale(1)}}
 .tab-new .ti{background:linear-gradient(160deg,var(--yellow-hi),var(--yellow) 55%,var(--yellow-lo))}
