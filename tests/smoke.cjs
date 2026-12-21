@@ -1182,7 +1182,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('[data-act=dr-go]');
       await pg.waitForFunction(() => /sent on/.test(document.getElementById('td-sub').textContent));
       assert.ok(await pg.evaluate(() => document.querySelector('#td-seg input[value=range]').checked), 'the picked days show as the chosen tab');
-      await pg.waitForFunction(() => getComputedStyle(document.querySelector('.tabbar [data-tab=today] .ti')).backgroundColor === 'rgb(124, 58, 237)', null, { timeout: 3000 }).catch(() => assert.fail('Today lights up purple, not yellow'));
+      // The open tab gets the one simple highlight every tab shares (Justin, 2026-12-20), and its icon keeps its own purple
+      await pg.waitForFunction(() => getComputedStyle(document.querySelector('.tabbar [data-tab=today] .ti')).backgroundColor === 'rgba(255, 209, 0, 0.3)' && getComputedStyle(document.querySelector('.tabbar [data-tab=today] .i')).color === 'rgb(124, 58, 237)', null, { timeout: 3000 }).catch(() => assert.fail('Today gets the shared highlight, icon stays purple'));
       await pg.click('#td-seg input[value=today]');
       await pg.click('.tabbar [data-tab=done]');
       // Reading what was said
