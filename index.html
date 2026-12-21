@@ -2278,7 +2278,7 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
 
     <!-- Today: one column per driver, what each one got -->
     <section id="panel-today" hidden>
-      <div class="page-head"><h1>Today</h1><p id="td-sub"></p><span class="head-btns"><button class="btn btn-secondary sm head-btn" type="button" data-act="rh-add" id="rh-add-today" hidden>+ Add stop</button></span></div>
+      <div class="page-head"><h1>Today</h1><p id="td-sub"></p><span class="head-btns"></span></div>
       <div class="seg td-seg" id="td-seg" role="radiogroup" aria-label="Day"><label><input type="radio" name="td-day" value="today" checked><span>Today</span></label><label class="td-yday"><input type="radio" name="td-day" value="yesterday"><span>Yesterday<small class="td-hold">hold for more days</small></span></label><label class="td-range-l" hidden><input type="radio" name="td-day" value="range"><span id="td-range-t"></span></label></div>
       <div class="td-bar" id="td-bar"><label class="td-drvsel"><span class="td-dot all" id="td-dot"></span><span class="td-drvname" id="td-drvname">All drivers</span><select id="td-drv" aria-label="Filter by driver"><option value="">All drivers</option></select><svg class="td-caret" viewBox="0 0 12 8"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></label><div class="searchbox sb"><svg class="i"><use href="#i-search"/></svg><input id="td-q" type="search" placeholder="Search pickups, deliveries, #" aria-label="Search today's jobs" autocomplete="off" enterkeyhint="search"><button class="sb-go" type="button" data-act="sb-go" aria-label="Search: hide the keyboard and highlight the matches"><svg class="i"><use href="#i-search"/></svg></button></div></div>
       <div id="td-board"></div>
@@ -4863,7 +4863,6 @@ function switchTab(tab) {
   if (tab === 'map' && !rw) mtStart(); else mtStop();
   $('#qbar').hidden = false;
   if (tab === 'settings') renderSettings();
-  const rhBtn = $('#rh-add-today'); if (rhBtn) rhBtn.hidden = !rhAddOn();
   if (tab === 'queue') queueStick = true;
   renderAll();
   if (tab !== 'queue') { window.scrollTo(0, 0); fitQueue(); qMenuClose(); }
