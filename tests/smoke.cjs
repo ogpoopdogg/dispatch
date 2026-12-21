@@ -1980,7 +1980,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForSelector('#panel-rp:not(.rp-away)');
       assert.ok(await pg.evaluate(() => document.getElementById('rp-msg').hidden), 'no "Opening Route Planner" message');
       await pg.waitForTimeout(200);
-      assert.deepStrictEqual(await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got), [{ type: 'ec-pick-driver', driver: 'kevyn' }]);
+      // Route Planner gets this app's Light or dark when it loads, then the driver
+      assert.deepStrictEqual(await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got), [{ type: 'ec-theme', theme: 'light' }, { type: 'ec-pick-driver', driver: 'kevyn' }]);
       assert.strictEqual(rpUrls.length, 1, 'not loaded again');
       const x = await pg.evaluate(() => { const b = document.querySelector('.rp-x').getBoundingClientRect(); return { w: b.width, h: b.height, t: document.querySelector('.rp-x').textContent.trim() }; });
       assert.ok(x.w >= 44 && x.h >= 44 && x.t === '\u2715', `a big ✕: ${JSON.stringify(x)}`);
@@ -2017,12 +2018,13 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForSelector('#panel-rp:not(.rp-away)');
       await pg.waitForTimeout(200);
       const got = await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got);
-      assert.deepStrictEqual(got, [{ type: 'ec-pick-driver', driver: 'matt' }], 'already open: told which driver');
+      assert.deepStrictEqual(got.filter((m) => m.type !== 'ec-theme'), [{ type: 'ec-pick-driver', driver: 'matt' }], 'already open: told which driver');
+      assert.deepStrictEqual(got.filter((m) => m.type === 'ec-theme'), [{ type: 'ec-theme', theme: 'light' }], 'and this app\'s Light or dark, once, when it loaded');
       assert.strictEqual(rpUrls.length, 1, 'not loaded again');
       // A bad driver name is not passed on
       await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('x/../y'));
       await pg.waitForTimeout(200);
-      assert.strictEqual((await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got)).length, 1);
+      assert.strictEqual((await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got)).filter((m) => m.type !== 'ec-theme').length, 1);
       // Any tab button closes it
       await pg.click('.tabbar [data-tab=done]');
       await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
