@@ -20,7 +20,7 @@ const todayAt = Math.max(now - 2 * 3600000, new Date(new Date(now).setHours(0, 0
 const today = new Date(); const pad = (n) => String(n).padStart(2, '0');
 const tomorrow = new Date(now + 86400000);
 const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const STAFF = { uid: 'staff1', email: 'dana@ec.com' };
+const STAFF = { uid: 'staff1', email: 'desirae@ec.com' };
 const DATA = {
   staff: { staff1: true },
   dispatch_contacts: { drivers: { d1: { name: 'Mike', phone: '2045550111' }, d2: { name: 'Sara', phone: '2045550122' } } },
@@ -85,6 +85,15 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.strictEqual(await page.getAttribute('#auth-password', 'type'), 'text', 'show password works');
       assert.deepStrictEqual(errors, [], 'no script errors on the sign-in screen');
       await page.close();
+    }
+    // On the staff list but not one of the four Dispatch sign-ins (Justin, Desirae, Celeste, Gil): turned away
+    {
+      const { page: pd } = await open(browser, base, { user: { uid: 'staff1', email: 'Dana@ec.com' }, data: DATA });
+      await pd.waitForSelector('#view-denied:not([hidden])');
+      assert.match(await pd.textContent('#view-denied .lead'), /Only Justin, Desirae, Celeste and Gil can use Dispatch/);
+      assert.strictEqual(await pd.isVisible('#denied-how'), false, 'no "add it to the staff list" how-to for them');
+      assert.strictEqual(await pd.locator('#view-app:not([hidden])').count(), 0, 'the queue never shows');
+      await pd.close();
     }
     // Signed in as staff
     const { page, errors } = await open(browser, base, { user: STAFF, data: DATA });
@@ -154,14 +163,14 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.ok(await page.evaluate(() => !document.getElementById('view-app').hidden), 'still in the app');
     assert.strictEqual(await page.locator('#queue-list .qrow.unseen').count(), 0, 'opened once: no more glow (both opened now)');
     // A dispatcher's own job: their name (first letter capital) on the button, solid yellow side line
-    await page.evaluate(() => window.__fakeDb.put('requests/r9', { ref_no: 1209, status: 'new', source: 'dispatcher', company_id: 'dispatcher', company_name: 'Dispatcher', requested_by: { name: 'dana', email: 'dana@ec.com' }, pickup: { name: 'Acme Supply', address: '12 Main St' }, delivery: { name: 'Smith Co', address: '40 Park Ave' }, items_text: '1 box', payment: 'prepaid', when: 'asap', created_at: Date.now() }));
+    await page.evaluate(() => window.__fakeDb.put('requests/r9', { ref_no: 1209, status: 'new', source: 'dispatcher', company_id: 'dispatcher', company_name: 'Dispatcher', requested_by: { name: 'desirae', email: 'desirae@ec.com' }, pickup: { name: 'Acme Supply', address: '12 Main St' }, delivery: { name: 'Smith Co', address: '40 Park Ave' }, items_text: '1 box', payment: 'prepaid', when: 'asap', created_at: Date.now() }));
     await page.waitForSelector('#queue-list .qrow[data-id=r9]');
-    assert.strictEqual((await page.textContent('#queue-list .qrow[data-id=r9] .qr-src')).trim(), 'Dana', "the dispatcher's name, not 'Dispatcher'");
+    assert.strictEqual((await page.textContent('#queue-list .qrow[data-id=r9] .qr-src')).trim(), 'Desirae', "the dispatcher's name, not 'Dispatcher'");
     assert.strictEqual(await page.locator('#queue-list .qrow[data-id=r9] .qr-src svg').count(), 0, 'no headset icon');
     assert.ok(await page.evaluate(() => !/gradient/.test(getComputedStyle(document.querySelector('#queue-list .qrow[data-id=r9]'), '::before').backgroundImage)), 'solid yellow, no stripes');
     await page.evaluate(() => qShow('r9'));
     await page.waitForSelector('#queue-list .job.full[data-id=r9]');
-    assert.match(await page.textContent('#queue-list .src-band'), /made by Dana/);
+    assert.match(await page.textContent('#queue-list .src-band'), /made by Desirae/);
     await page.click('#queue-kpis .kp-wait', { force: true });
     // Remove from queue just after another phone sent it: the job is left as sent
     await page.evaluate(() => { window.__fakeDb.put('requests/r9/status', 'dispatched'); window.__fakeDb.put('requests/r9/dispatched_to', 'Mike'); removeFromQueue('r9'); });
@@ -311,7 +320,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('view-app').inert && !document.querySelector('.app-main').inert);
     // Removed and cancelled jobs also get Group Chat and Send to driver, above Move back to queue
-    await page.evaluate(() => window.__fakeDb.put('requests/r7', { ref_no: 1177, status: 'removed', removed_at: Date.now(), removed_by_email: 'dana@ec.com', company_id: 'c1', company_name: 'Acme Supply', pickup: { name: 'Acme Supply', address: '12 Main St' }, delivery: { name: 'Park Road' }, items_text: '1 box', payment: 'prepaid', created_at: Date.now() - 600000 }));
+    await page.evaluate(() => window.__fakeDb.put('requests/r7', { ref_no: 1177, status: 'removed', removed_at: Date.now(), removed_by_email: 'desirae@ec.com', company_id: 'c1', company_name: 'Acme Supply', pickup: { name: 'Acme Supply', address: '12 Main St' }, delivery: { name: 'Park Road' }, items_text: '1 box', payment: 'prepaid', created_at: Date.now() - 600000 }));
     await page.waitForFunction(() => !!removedReq('r7'));
     await page.evaluate(() => openDetails('r7'));
     await page.waitForSelector('#sheet [data-act=resend-driver]');
@@ -456,7 +465,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.strictEqual((await page.textContent('#msg-badge')).trim(), '1');
       await shot(page, 'msg-banner');
       // One conversation per customer: messages about every pickup, each with its number
-      await page.evaluate(() => window.__fakeDb.put('messages/m0', { rid: 'r3', company_id: 'c1', ref_no: 1203, from: 'dispatch', text: 'Booked for tomorrow.', at: Date.now() - 3600000, by_uid: 'staff1', by_name: 'dana' }));
+      await page.evaluate(() => window.__fakeDb.put('messages/m0', { rid: 'r3', company_id: 'c1', ref_no: 1203, from: 'dispatch', text: 'Booked for tomorrow.', at: Date.now() - 3600000, by_uid: 'staff1', by_name: 'desirae' }));
       await page.click('#msg-banner');
       await page.waitForSelector('#sheet [data-msgs-view=thread] .msg.them');
       assert.strictEqual(await page.locator('#sheet .msg-list .msg-ref').count(), 2, 'the pickup shows once where it changes');
@@ -551,7 +560,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.match(await page.textContent('#sheet .msg-co'), /Acme Supply/);
       await shot(page, 'messages-list');
       // A search left in the box never hides chats the next time Messages opens
-      await page.evaluate(() => { for (let i = 0; i < 6; i++) window.__fakeDb.put(`messages/y${i}`, { rid: 'general', company_id: `cx${i}`, from: 'dispatch', text: `Hello ${i}`, at: Date.now() - 5000, by_uid: 'staff1', by_name: 'dana' }); });
+      await page.evaluate(() => { for (let i = 0; i < 6; i++) window.__fakeDb.put(`messages/y${i}`, { rid: 'general', company_id: `cx${i}`, from: 'dispatch', text: `Hello ${i}`, at: Date.now() - 5000, by_uid: 'staff1', by_name: 'desirae' }); });
       await page.waitForSelector('#msg-q');
       await page.fill('#msg-q', 'zzzz');
       await page.waitForSelector('#sheet [data-act=msg-q-clear]');
@@ -1623,12 +1632,12 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       // Anyone can switch it on their own phone
       await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = true; x.dispatchEvent(new Event('change', { bubbles: true })); });
       await pg.waitForFunction(() => amMainPhone());
-      assert.strictEqual((await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/main_phone'))).user, 'dana@ec.com', 'turning it on here takes it from the other phone');
+      assert.strictEqual((await pg.evaluate(() => window.__fakeDb.get('dispatch_settings/main_phone'))).user, 'desirae@ec.com', 'turning it on here takes it from the other phone');
       await pg.locator('#settings-body [data-main-phone]').evaluate((x) => { x.checked = false; x.dispatchEvent(new Event('change', { bubbles: true })); });
       await pg.waitForFunction(() => !S.mainPhone && !amMainPhone());
       // Justin picks this phone from his account: it takes over and fills in its own details
       await pg.waitForFunction(() => { const d = window.__fakeDb.get(`dispatch_settings/devices/${DEV_ID}`); return d && d.kind === 'app' && d.sms === true; });
-      await pg.evaluate(() => window.__fakeDb.put('dispatch_settings/main_phone', { dev: DEV_ID, uid: 'staff1', user: 'dana', model: 'Phone', token: null, bg: false, on_at: Date.now(), set_by: 'justin@ec.com' }));
+      await pg.evaluate(() => window.__fakeDb.put('dispatch_settings/main_phone', { dev: DEV_ID, uid: 'staff1', user: 'desirae', model: 'Phone', token: null, bg: false, on_at: Date.now(), set_by: 'justin@ec.com' }));
       await pg.waitForFunction(() => amMainPhone());
       await pg.waitForFunction(() => (window.__fakeDb.get('dispatch_settings/main_phone') || {}).bg === true);
       assert.match(await pg.textContent('#settings-body'), /Unrestricted/, 'the battery note is there');
@@ -1783,7 +1792,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.match(await pg.evaluate(() => window.__launched), /^sms:\?body=/, 'Messages opens with the text');
       const r1 = await pg.evaluate(() => window.__fakeDb.get('requests/r1'));
       assert.strictEqual(r1.dispatched_to, null, 'no driver');
-      assert.strictEqual(r1.dispatched_by_email, 'dana@ec.com', 'who tapped it');
+      assert.strictEqual(r1.dispatched_by_email, 'desirae@ec.com', 'who tapped it');
       assert.ok(r1.dispatched_at > 0, 'dispatched_at set, so the customer sees Dispatched to a driver');
       await pg.waitForSelector('.toast:has-text("#1201 sent to Group Chat") button:has-text("Undo")');
       await pg.click('.toast:has-text("#1201 sent to Group Chat") button');
