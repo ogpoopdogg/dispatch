@@ -58,6 +58,8 @@ async function open(browser, base, fake, init) {
   await page.route(/googleapis\.com|gstatic\.com\/(?!firebasejs)/, (r) => r.abort());
   // Playwright uses the route added last, so the general one goes first
   await page.route(/cloudfunctions\.net/, (r) => r.fulfill({ status: 204, body: '' }));
+  // Route Watcher / Route Planner pages (justin@ec.com opens Route Watcher in the background): a blank page unless a test serves its own
+  await page.route(/app\.eandccourier\.ca\/(RouteWatcher|routeplanner)\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>stub</title><body></body>' }));
   await page.route(/cloudfunctions\.net\/alertCheck/, (r) => r.fulfill({ contentType: 'application/json', body: '{"phones":2,"people":2}' }));
   // The newest published build (the live branch's version.json), with this page's code fingerprint, so the web page knows it is build 338
   await page.route(/api\.github\.com|raw\.githubusercontent\.com/, (r) => (/version\.json/.test(r.request().url())
@@ -1873,8 +1875,14 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       let rwLoads = 0;
       await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => { rwLoads++; r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>RW</title><body style="margin:0;background:#123">Route Watcher</body>' }); });
       await pg.waitForSelector('#view-app:not([hidden]) .qrow');
-      assert.strictEqual(await pg.locator('#rw-frame').count(), 0, 'nothing loads until Map is opened');
+      // A few seconds after signing in it opens in the background, invisible, so Map shows it with no loading
+      await pg.waitForSelector('#panel-rw.rw-away #rw-frame', { state: 'attached', timeout: 8000 });
+      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.getElementById('panel-rw')).visibility), 'hidden', 'loaded in the background, not shown');
+      assert.ok(await pg.isVisible('#panel-queue'), 'the queue stays on screen');
+      await pg.waitForFunction(() => document.getElementById('rw-msg').hidden);
       await pg.click('.tabbar [data-tab=map]');
+      assert.ok(await pg.evaluate(() => document.getElementById('rw-msg').hidden), 'Map: no "Opening Route Watcher" message');
+      assert.strictEqual(rwLoads, 1, 'not loaded again for Map');
       await pg.waitForSelector('#panel-rw:not([hidden]) #rw-frame');
       assert.strictEqual(await pg.getAttribute('#rw-frame', 'src'), 'https://app.eandccourier.ca/RouteWatcher/index.html?in=dispatch', 'Route Watcher is told it is inside Dispatch');
       await pg.waitForSelector('#rw-msg[hidden]', { state: 'attached' });
@@ -1896,24 +1904,34 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('.tabbar [data-tab=map]');
       await pg.waitForSelector('#panel-rw:not([hidden])');
       assert.strictEqual(rwLoads, 1, 'kept open between tabs, not loaded again');
-      // A computer: Route Watcher gets its own computer layout (1200 wide and 560 tall, its rule): it covers the
-      // top bar, and on a short laptop screen it is drawn 560 tall and shrunk to fit
+      // A computer: Route Watcher gets its own computer layout (1200 wide and 560 tall, its rule): it stays under the
+      // top bar (the numbers never go out of sight), and on a short laptop screen it is drawn 560 tall and shrunk to fit
       const rwView = async () => {
         const fr = pg.frames().find((f) => /RouteWatcher/.test(f.url()));
         const inner = await fr.evaluate(() => ({ iw: innerWidth, ih: innerHeight, desk: matchMedia('(min-width: 1200px) and (min-height: 560px)').matches }));
-        const out = await pg.evaluate(() => { const f = document.getElementById('rw-frame').getBoundingClientRect(), n = document.querySelector('.tabbar').getBoundingClientRect(), dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || 0; return { top: f.top, bottom: f.bottom, nav: n.top - dock, w: f.width, vw: innerWidth }; });
+        const out = await pg.evaluate(() => { const f = document.getElementById('rw-frame').getBoundingClientRect(), n = document.querySelector('.tabbar').getBoundingClientRect(), dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || 0; return { top: f.top, head: document.querySelector('.app-head').getBoundingClientRect().bottom, bottom: f.bottom, nav: n.top - dock, w: f.width, vw: innerWidth }; });
         return Object.assign(out, inner);
       };
       for (const [w, h] of [[1440, 900], [1366, 600], [1280, 520]]) {
         await pg.setViewportSize({ width: w, height: h });
         // The page lays itself out again on its next frame after the window changes size: give it a moment
-        const good = (v) => v.desk && Math.abs(v.w - v.vw) <= 1.5 && v.top === 0 && Math.abs(v.bottom - v.nav) <= 1.5 && (w !== 1440 || Math.abs(v.ih - (v.bottom - v.top)) <= 1);
+        const good = (v) => v.desk && Math.abs(v.w - v.vw) <= 1.5 && Math.abs(v.top - v.head) <= 1.5 && v.head > 40 && Math.abs(v.bottom - v.nav) <= 1.5 && (w !== 1440 || Math.abs(v.ih - (v.bottom - v.top)) <= 1);
         let v = await rwView();
         for (let i = 0; i < 50 && !good(v); i++) { await pg.waitForTimeout(100); v = await rwView(); }
-        assert.ok(good(v), `${w}x${h}: Route Watcher's computer layout, from the top of the screen to the bottom buttons: ${JSON.stringify(v)}`);
+        assert.ok(good(v), `${w}x${h}: Route Watcher's computer layout, from under the top bar to the bottom buttons: ${JSON.stringify(v)}`);
         if (w === 1440) { assert.strictEqual(v.iw, 1440, 'tall enough: not shrunk'); await shot(pg, 'map-routewatcher-computer'); }
         if (w === 1280) await shot(pg, 'map-routewatcher-laptop');
       }
+      // New dispatch on a computer opens under the numbers bar, which stays visible above it
+      await pg.setViewportSize({ width: 1440, height: 900 });
+      await pg.evaluate(() => openNewDispatch());
+      await pg.waitForSelector('#sheet.open .sheet');
+      await pg.waitForTimeout(400);
+      const nd = await pg.evaluate(() => { const h = document.querySelector('.app-head'), sh = document.querySelector('#sheet .sheet').getBoundingClientRect(), k = document.querySelector('.app-head .kp-wait').getBoundingClientRect(), at = document.elementFromPoint(k.left + k.width / 2, k.top + k.height / 2); return { top: sh.top, head: h.getBoundingClientRect().bottom, kpi: h.contains(at) }; });
+      assert.ok(nd.top >= nd.head - 1 && nd.kpi, `New dispatch below the numbers, which stay on top: ${JSON.stringify(nd)}`);
+      await shot(pg, 'new-dispatch-computer');
+      await pg.evaluate(() => closeSheet());
+      await pg.waitForTimeout(300);
       // A phone again: below the top bar, as before
       await pg.setViewportSize({ width: 390, height: 844 });
       await pg.waitForFunction(() => Math.round(document.getElementById('rw-frame').getBoundingClientRect().width) === 390);
@@ -1921,34 +1939,48 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
-    // Routes (Today, justin@ec.com): the live Route Planner page over Today, loaded once, kept (invisible) when closed
+    // Today has no Routes button any more (Justin 2026-12-20: Build Routes on the Map opens Route Planner)
     {
       const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
       const pg = pm.page;
-      let rpLoads = 0;
-      await pg.route(/app\.eandccourier\.ca\/routeplanner\//, (r) => { rpLoads++; r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>RP</title><body style="margin:0;background:#234">Route Planner</body>' }); });
       await pg.waitForSelector('#view-app:not([hidden]) .qrow');
       await pg.click('.tabbar [data-tab=today]');
-      await pg.waitForSelector('#rp-open-today:not([hidden])');
-      assert.strictEqual(await pg.locator('#rp-frame').count(), 0, 'nothing loads until Routes is tapped');
-      await pg.click('#rp-open-today');
-      await pg.waitForSelector('#panel-rp:not([hidden]) #rp-frame');
+      await pg.waitForSelector('#panel-today:not([hidden])');
+      assert.strictEqual(await pg.locator('#panel-today [data-act=rp-open]').count(), 0, 'no Routes button on Today');
+      assert.ok(await pg.isVisible('#rh-add-today'), '+ Add stop stays');
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
+    // Route Planner does NOT open early by itself (a Google map load each time; FRAMES_EARLY). Once open in the background
+    // (rpLoad, as the early load would), Build Routes shows it straight away and tells it the driver; the big ✕ closes it
+    {
+      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
+      const pg = pm.page;
+      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RW<script>window.build=(d)=>parent.postMessage({type:"ec-build-route",driver:d},"*")<\/script></body>' }));
+      let rpUrls = [];
+      await pg.route(/app\.eandccourier\.ca\/routeplanner\//, (r) => { rpUrls.push(r.request().url()); r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RP<script>window.got=[];addEventListener("message",e=>got.push(e.data))<\/script></body>' }); });
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.waitForSelector('#panel-rw.rw-away #rw-frame', { state: 'attached', timeout: 8000 });
+      await pg.waitForTimeout(500);
+      assert.strictEqual(await pg.locator('#rp-frame').count(), 0, 'Route Planner waits until it is used');
+      await pg.evaluate(() => rpLoad(''));
+      await pg.waitForSelector('#panel-rp.rp-away #rp-frame', { state: 'attached' });
       assert.strictEqual(await pg.getAttribute('#rp-frame', 'src'), 'https://app.eandccourier.ca/routeplanner/index.html');
-      await pg.waitForSelector('#rp-msg[hidden]', { state: 'attached' });
-      const b = await pg.evaluate(() => { const f = document.getElementById('rp-frame').getBoundingClientRect(), n = document.querySelector('.tabbar').getBoundingClientRect(), dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || 0, bar = document.querySelector('.rp-bar').getBoundingClientRect(); return { top: f.top, bar: bar.bottom, bottom: f.bottom, nav: n.top - dock, w: f.width }; });
-      assert.ok(Math.abs(b.top - b.bar) <= 1 && Math.abs(b.bottom - b.nav) <= 1 && b.w === 390, `Route Planner fills the space under its bar down to the bottom buttons: ${JSON.stringify(b)}`);
-      await shot(pg, 'routes-routeplanner');
-      await pg.click('[data-act=rp-close]');
-      await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
-      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.getElementById('panel-rp')).visibility), 'hidden');
-      assert.ok(await pg.isVisible('#rp-open-today'), 'back on Today');
-      await pg.click('#rp-open-today');
+      assert.strictEqual(await pg.evaluate(() => document.body.classList.contains('rp-up')), false, 'not shown');
+      await pg.waitForFunction(() => document.getElementById('rp-msg').hidden);
+      await pg.click('.tabbar [data-tab=map]');
+      await pg.waitForSelector('#rw-msg[hidden]', { state: 'attached' });
+      await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('kevyn'));
       await pg.waitForSelector('#panel-rp:not(.rp-away)');
-      assert.strictEqual(rpLoads, 1, 'kept open: not loaded again');
-      // Any tab button closes it
-      await pg.click('.tabbar [data-tab=done]');
+      assert.ok(await pg.evaluate(() => document.getElementById('rp-msg').hidden), 'no "Opening Route Planner" message');
+      await pg.waitForTimeout(200);
+      assert.deepStrictEqual(await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got), [{ type: 'ec-pick-driver', driver: 'kevyn' }]);
+      assert.strictEqual(rpUrls.length, 1, 'not loaded again');
+      const x = await pg.evaluate(() => { const b = document.querySelector('.rp-x').getBoundingClientRect(); return { w: b.width, h: b.height, t: document.querySelector('.rp-x').textContent.trim() }; });
+      assert.ok(x.w >= 44 && x.h >= 44 && x.t === '\u2715', `a big ✕: ${JSON.stringify(x)}`);
+      await pg.click('.rp-x');
       await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
-      assert.strictEqual(await pg.evaluate(() => document.body.classList.contains('rp-up')), false);
+      assert.ok(await pg.evaluate(() => !document.getElementById('panel-rw').classList.contains('rw-away')), '✕ goes back to the map');
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
@@ -1985,17 +2017,12 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('x/../y'));
       await pg.waitForTimeout(200);
       assert.strictEqual((await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got)).length, 1);
+      // Any tab button closes it
+      await pg.click('.tabbar [data-tab=done]');
+      await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
+      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.getElementById('panel-rp')).visibility), 'hidden');
+      assert.strictEqual(await pg.evaluate(() => document.body.classList.contains('rp-up')), false);
       assert.deepStrictEqual(pm.errors, []);
-      await pg.close();
-    }
-    // Other dispatchers: no Routes button (Route Planner would sign them out)
-    {
-      const pm = await open(browser, base, { user: STAFF, data: DATA });
-      const pg = pm.page;
-      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
-      await pg.click('.tabbar [data-tab=today]');
-      await pg.waitForSelector('#panel-today:not([hidden])');
-      assert.ok(await pg.evaluate(() => document.getElementById('rp-open-today').hidden));
       await pg.close();
     }
     // Add to a driver's Route Helper list (justin@ec.com): drivers from the Time Clock by nickname, ONE stop written
