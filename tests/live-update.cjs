@@ -35,7 +35,7 @@ const version = (build, native = NATIVE, extra = '') => APP
   const base = `http://localhost:${srv.address().port}`; // localhost: Cache Storage needs a secure origin
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript((f) => { window.__FAKE = f; }, { user: { uid: 'staff1', email: 'dana@ec.com' }, data: DATA });
+  await ctx.addInitScript((f) => { window.__FAKE = f; }, { user: { uid: 'staff1', email: 'desirae@ec.com' }, data: DATA });
   await ctx.route(/vendor\/firebase-/, (r) => r.fulfill({ contentType: 'text/javascript', body: /app-compat/.test(r.request().url()) ? FAKE : '' }));
   await ctx.route(/googleapis\.com|gstatic\.com|cloudfunctions\.net|raw\.githubusercontent\.com|api\.github\.com/, (r) => r.abort());
   const page = await ctx.newPage();

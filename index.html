@@ -2201,7 +2201,7 @@ form.nd .nd-preview{border-radius:12px;border-width:1.5px}
   <div class="auth">
     <div class="brand"><span class="logo-tile"><img src="icon2.png" alt="" onerror="this.remove()"></span><div class="wordmark">E&amp;C <b>Dispatch</b></div></div>
     <h1>Not set up for dispatch.</h1>
-    <p class="lead">Signed in as <b id="denied-email"></b>. To give this account access, add its ID to the <b>staff</b> list in the Firebase console with the value <b>true</b>.</p>
+    <p class="lead">Signed in as <b id="denied-email"></b>.<span id="denied-how"> To give this account access, add its ID to the <b>staff</b> list in the Firebase console with the value <b>true</b>.</span><span id="denied-only" hidden> Only Justin, Desirae, Celeste and Gil can use Dispatch.</span></p>
     <div class="uid-box"><span id="denied-uid"></span><button class="btn btn-secondary sm" type="button" data-act="copy-uid">Copy ID</button></div>
     <div class="btn-row"><button class="btn btn-primary" type="button" data-act="recheck">Check again</button><button class="btn btn-secondary" type="button" data-act="signout">Sign out</button></div>
   </div>
@@ -3541,6 +3541,11 @@ async function googleSignIn() {
 function detachAll() { S.listeners.forEach((off) => { try { off(); } catch (e) { /* ignore */ } }); S.listeners = []; }
 function listen(ref, cb, errCb) { ref.on('value', cb, errCb); S.listeners.push(() => ref.off('value', cb)); }
 
+/* Sign-ins allowed to use Dispatch (Justin, 2026-12-21: only Justin, Desirae, Celeste and Gil).
+   The staff list in the database must also have the account. Lower case; compared without capitals or spaces. */
+const DISPATCH_EMAILS = ['justin@ec.com', 'desirae@ec.com', 'celeste@ec.com', 'gil@ec.com'];
+function dispatchEmailOk(email) { return DISPATCH_EMAILS.includes(String(email || '').trim().toLowerCase()); }
+
 async function handleUser(user) {
   detachAll();
   S.sessionToken++;
@@ -3555,17 +3560,21 @@ async function handleUser(user) {
   if (!user) { clearCache(); show('auth'); applyWakeLock(); updateSoundUi(); return; }
   if (known) openApp(user);
   else show('loading');
+  // Only these four may use Dispatch (Justin, 2026-12-21), even if the staff list has others
+  const allowedEmail = dispatchEmailOk(user.email);
   let isStaff = false, staffErr = '';
-  try { isStaff = (await db.ref(`staff/${user.uid}`).once('value')).val() === true; } catch (e) { isStaff = false; staffErr = String((e && (e.code || e.message)) || e); }
+  if (allowedEmail) try { isStaff = (await db.ref(`staff/${user.uid}`).once('value')).val() === true; } catch (e) { isStaff = false; staffErr = String((e && (e.code || e.message)) || e); }
   if (token !== S.sessionToken) return;
   if (!isStaff) {
-    reportRefusedSignIn(user, staffErr ? 'Staff check failed: ' + staffErr.slice(0, 100) : 'Not on the staff list');
+    reportRefusedSignIn(user, !allowedEmail ? 'Not on the Dispatch allowed list' : staffErr ? 'Staff check failed: ' + staffErr.slice(0, 100) : 'Not on the staff list');
     detachAll();
     clearCache();
     pendingRaw = {};
     Object.assign(S, { pending: {}, loaded: false, fromCache: false });
     refreshAlarm();
     $('#denied-email').textContent = user.email || '';
+    $('#denied-how').hidden = !allowedEmail;
+    $('#denied-only').hidden = allowedEmail;
     $('#denied-uid').textContent = user.uid;
     show('denied');
     return;
