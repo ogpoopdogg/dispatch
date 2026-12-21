@@ -4483,7 +4483,10 @@ function renderAll() {
    to sleep as it always does (5 minutes without a touch, or the screen off), so it asks for no extra GPS.
    It has its own sign-in (signed in once inside it). For now only justin@ec.com gets it; everyone else keeps
    the old Map page until Justin turns it on for every dispatcher (add them to RW_EMAILS, or return true). */
-const RW_URL = 'https://app.eandccourier.ca/RouteWatcher/index.html';
+/* ?in=dispatch tells Route Watcher it is inside this app: only then (and only for its EC_RT_EMAILS) it shows its Routes and
+   Build route buttons on the map (Justin, 2026-12-21: one map with every van and every driver's stops). */
+const RW_URL = 'https://app.eandccourier.ca/RouteWatcher/index.html?in=dispatch';
+const RW_ALONE_URL = 'https://app.eandccourier.ca/RouteWatcher/index.html';
 const RW_EMAILS = [MASTER_EMAIL];
 const rwOn = () => RW_EMAILS.includes(String((S.user && S.user.email) || '').trim().toLowerCase());
 let rwFrame = null, rwFor = '';
@@ -4535,7 +4538,7 @@ function rwSet(show) {
   const f = rwFrame;
   setTimeout(() => {
     if (rwFrame !== f || msg.hidden) return;
-    msg.innerHTML = `<span>Route Watcher hasn\u2019t opened. Check the internet.</span><span class="btn-row"><button class="btn btn-secondary sm" type="button" data-act="rw-reload">Try again</button><a class="btn btn-secondary sm" href="${RW_URL}" target="_blank" rel="noopener">Open it on its own</a></span>`;
+    msg.innerHTML = `<span>Route Watcher hasn\u2019t opened. Check the internet.</span><span class="btn-row"><button class="btn btn-secondary sm" type="button" data-act="rw-reload">Try again</button><a class="btn btn-secondary sm" href="${RW_ALONE_URL}" target="_blank" rel="noopener">Open it on its own</a></span>`;
   }, 25000);
   rwFrame.src = RW_URL;
   panel.insertBefore(rwFrame, msg);
@@ -4563,16 +4566,24 @@ const RP_URL = 'https://app.eandccourier.ca/routeplanner/index.html';
 const RP_EMAILS = [MASTER_EMAIL];
 const rpOn = () => RP_EMAILS.includes(String((S.user && S.user.email) || '').trim().toLowerCase());
 let rpFrame = null, rpFor = '';
-function rpOpen() {
+const RP_ORIGIN = 'https://app.eandccourier.ca';
+const rpDriverOk = (d) => typeof d === 'string' && /^[a-z0-9,_-]{1,60}$/.test(d);
+/* driver: a Route Planner driver key (sign-in name, e.g. "kevyn") from Route Watcher's Build route button on the Map:
+   Route Planner opens on that driver (?driver= the first time, a message once it is open). */
+function rpOpen(driver) {
   const panel = $('#panel-rp');
   if (!panel || !rpOn()) return;
+  const pick = rpDriverOk(driver) ? driver : '';
   panel.hidden = false;
   panel.classList.remove('rp-away');
   document.body.classList.add('rp-up');
   rwPlace();
   const who = String((S.user && S.user.uid) || '');
   if (rpFrame && rpFor !== who) rpReset();
-  if (rpFrame) return;
+  if (rpFrame) {
+    if (pick) { try { rpFrame.contentWindow.postMessage({ type: 'ec-pick-driver', driver: pick }, RP_ORIGIN); } catch (e) { /* closed meanwhile */ } }
+    return;
+  }
   rpFor = who;
   const msg = $('#rp-msg');
   msg.hidden = false;
@@ -4587,7 +4598,7 @@ function rpOpen() {
     if (rpFrame !== f || msg.hidden) return;
     msg.innerHTML = `<span>Route Planner hasn\u2019t opened. Check the internet.</span><span class="btn-row"><button class="btn btn-secondary sm" type="button" data-act="rp-reload">Try again</button><a class="btn btn-secondary sm" href="${RP_URL}" target="_blank" rel="noopener">Open it on its own</a></span>`;
   }, 25000);
-  rpFrame.src = RP_URL;
+  rpFrame.src = pick ? `${RP_URL}?driver=${encodeURIComponent(pick)}` : RP_URL;
   panel.insertBefore(rpFrame, msg);
 }
 function rpClose() {
@@ -4602,6 +4613,16 @@ function rpReset() {
   const panel = $('#panel-rp');
   if (panel && !document.body.classList.contains('rp-up')) { panel.hidden = true; panel.classList.remove('rp-away'); }
 }
+
+// Route Watcher's Build route button (Map tab): open Route Planner over the map on that driver. Only from our own
+// Route Watcher frame.
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || typeof d !== 'object' || d.type !== 'ec-build-route') return;
+  if (!rwFrame || e.source !== rwFrame.contentWindow) return;
+  if (!rpOn()) { toast('Route Planner isn\u2019t turned on for this account yet.', 'error'); return; }
+  rpOpen(d.driver);
+});
 
 /* ---------------- Add to a driver's Route Helper list (Justin, 2026-12-20) ----------------
    Puts ONE stop on a driver's Route Helper list: saved_routes/<driver>/stops/<new id>, with no number, so it shows

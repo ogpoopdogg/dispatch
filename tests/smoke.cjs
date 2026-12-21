@@ -1876,7 +1876,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.strictEqual(await pg.locator('#rw-frame').count(), 0, 'nothing loads until Map is opened');
       await pg.click('.tabbar [data-tab=map]');
       await pg.waitForSelector('#panel-rw:not([hidden]) #rw-frame');
-      assert.strictEqual(await pg.getAttribute('#rw-frame', 'src'), 'https://app.eandccourier.ca/RouteWatcher/index.html');
+      assert.strictEqual(await pg.getAttribute('#rw-frame', 'src'), 'https://app.eandccourier.ca/RouteWatcher/index.html?in=dispatch', 'Route Watcher is told it is inside Dispatch');
       await pg.waitForSelector('#rw-msg[hidden]', { state: 'attached' });
       assert.ok(await pg.evaluate(() => document.getElementById('panel-map').hidden), 'the old Map page stays hidden');
       assert.strictEqual(await pg.evaluate(() => mt.poll), 0, 'the old map does not poll GPS');
@@ -1949,6 +1949,42 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('.tabbar [data-tab=done]');
       await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
       assert.strictEqual(await pg.evaluate(() => document.body.classList.contains('rp-up')), false);
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
+    // Route Watcher's Build route button (Map): Route Planner opens over the map on that driver (?driver= the first time,
+    // a message once open). Only messages from our own Route Watcher frame count.
+    {
+      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
+      const pg = pm.page;
+      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RW<script>window.build=(d)=>parent.postMessage({type:"ec-build-route",driver:d},"*")<\/script></body>' }));
+      let rpUrls = [];
+      await pg.route(/app\.eandccourier\.ca\/routeplanner\//, (r) => { rpUrls.push(r.request().url()); r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RP<script>window.got=[];addEventListener("message",e=>got.push(e.data))<\/script></body>' }); });
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.click('.tabbar [data-tab=map]');
+      await pg.waitForSelector('#rw-msg[hidden]', { state: 'attached' });
+      // Another page can't open it
+      await pg.evaluate(() => window.postMessage({ type: 'ec-build-route', driver: 'matt' }, '*'));
+      await pg.waitForTimeout(300);
+      assert.strictEqual(await pg.locator('#rp-frame').count(), 0, 'a message from elsewhere is ignored');
+      await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('kevyn'));
+      await pg.waitForSelector('#panel-rp:not([hidden]) #rp-frame');
+      assert.strictEqual(await pg.getAttribute('#rp-frame', 'src'), 'https://app.eandccourier.ca/routeplanner/index.html?driver=kevyn');
+      assert.ok(await pg.evaluate(() => { const a = document.getElementById('rp-frame').getBoundingClientRect(), b = document.getElementById('rw-frame').getBoundingClientRect(); return a.width > 0 && a.top >= b.top; }), 'over the map');
+      await pg.waitForSelector('#rp-msg[hidden]', { state: 'attached' });
+      await pg.click('[data-act=rp-close]');
+      await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
+      assert.ok(await pg.evaluate(() => !document.getElementById('panel-rw').hidden && !document.getElementById('panel-rw').classList.contains('rw-away')), 'closing goes back to the map');
+      await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('matt'));
+      await pg.waitForSelector('#panel-rp:not(.rp-away)');
+      await pg.waitForTimeout(200);
+      const got = await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got);
+      assert.deepStrictEqual(got, [{ type: 'ec-pick-driver', driver: 'matt' }], 'already open: told which driver');
+      assert.strictEqual(rpUrls.length, 1, 'not loaded again');
+      // A bad driver name is not passed on
+      await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('x/../y'));
+      await pg.waitForTimeout(200);
+      assert.strictEqual((await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got)).length, 1);
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
