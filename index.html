@@ -1897,9 +1897,13 @@ body.rp-up .mic-fab,body.rp-up .mic-hear{display:none!important}
 /* Routes: Route Planner over Today, with a slim bar to close it (the bottom buttons stay) */
 .rp-panel{z-index:21}
 body.rw-desk .rp-panel{z-index:32}
-.rp-bar{position:absolute;left:0;right:0;top:0;height:42px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 10px 0 14px;background:#11131a;color:#f4f1e8;border-bottom:1px solid rgba(255,255,255,.12);font-size:15px}
-.rp-panel iframe{top:42px;height:calc(100% - 42px)}
-.rp-panel .rw-msg{top:42px}
+.rp-bar{position:absolute;left:0;right:0;top:0;height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 10px 0 14px;background:#11131a;color:#f4f1e8;border-bottom:1px solid rgba(255,255,255,.12);font-size:15px}
+.rp-panel iframe{top:52px;height:calc(100% - 52px)}
+.rp-panel .rw-msg{top:52px}
+/* Close: a big ✕ (Justin, 2026-12-20) */
+.rp-x{width:46px;height:46px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:#f4f1e8;font-size:26px;font-weight:700;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rp-x:hover{background:rgba(255,255,255,.18)}
+.rp-x:active{transform:scale(.94)}
 body .rp-panel.rp-away{visibility:hidden;pointer-events:none;z-index:-1;animation:none}
 .head-btns{display:inline-flex;gap:6px;margin-left:auto}
 .head-btns .head-btn{margin-left:0}
@@ -2268,13 +2272,13 @@ body.layer-up .tab[data-tab=scheduled][aria-current=page] .i{color:var(--purple,
 
     <!-- Routes (Today): the live Route Planner page, to build or change a driver's route on its map (rpOpen) -->
     <section id="panel-rp" class="rw-panel rp-panel" hidden aria-label="Route Planner">
-      <div class="rp-bar"><b>Route Planner</b><button class="btn btn-secondary sm" type="button" data-act="rp-close">Close</button></div>
+      <div class="rp-bar"><b>Route Planner</b><button class="rp-x" type="button" data-act="rp-close" aria-label="Close Route Planner" title="Close">&#x2715;</button></div>
       <div class="rw-msg" id="rp-msg"><span>Opening Route Planner…</span></div>
     </section>
 
     <!-- Today: one column per driver, what each one got -->
     <section id="panel-today" hidden>
-      <div class="page-head"><h1>Today</h1><p id="td-sub"></p><span class="head-btns"><button class="btn btn-secondary sm head-btn" type="button" data-act="rp-open" id="rp-open-today" hidden>🗺️ Routes</button><button class="btn btn-secondary sm head-btn" type="button" data-act="rh-add" id="rh-add-today" hidden>+ Add stop</button></span></div>
+      <div class="page-head"><h1>Today</h1><p id="td-sub"></p><span class="head-btns"><button class="btn btn-secondary sm head-btn" type="button" data-act="rh-add" id="rh-add-today" hidden>+ Add stop</button></span></div>
       <div class="seg td-seg" id="td-seg" role="radiogroup" aria-label="Day"><label><input type="radio" name="td-day" value="today" checked><span>Today</span></label><label class="td-yday"><input type="radio" name="td-day" value="yesterday"><span>Yesterday<small class="td-hold">hold for more days</small></span></label><label class="td-range-l" hidden><input type="radio" name="td-day" value="range"><span id="td-range-t"></span></label></div>
       <div class="td-bar" id="td-bar"><label class="td-drvsel"><span class="td-dot all" id="td-dot"></span><span class="td-drvname" id="td-drvname">All drivers</span><select id="td-drv" aria-label="Filter by driver"><option value="">All drivers</option></select><svg class="td-caret" viewBox="0 0 12 8"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></label><div class="searchbox sb"><svg class="i"><use href="#i-search"/></svg><input id="td-q" type="search" placeholder="Search pickups, deliveries, #" aria-label="Search today's jobs" autocomplete="off" enterkeyhint="search"><button class="sb-go" type="button" data-act="sb-go" aria-label="Search: hide the keyboard and highlight the matches"><svg class="i"><use href="#i-search"/></svg></button></div></div>
       <div id="td-board"></div>
@@ -3381,7 +3385,9 @@ function openSheet(title, html, onMount, tall) {
   if (!sheetOpen) { ndGlideStop(); $('#sheet .sheet').classList.remove('kb', 'moving'); ndLastTop = null; }
   $('#sheet-reset').hidden = true; // New dispatch: Clear now sits under the mic, beside the chips
   $('#sheet-teach').hidden = tall !== 'mid' || !voiceCan(); // ...and Teach the mic between Clear and ✕
-  document.body.classList.toggle('head-up', tall !== 'mid'); // the top bar and numbers stay in sight above the sheet
+  // The top bar and numbers stay in sight above the sheet. New dispatch too on a computer (Justin, 2026-12-20: it covered
+  // the Waiting / Scheduled numbers); on a phone it reaches right up under them by itself.
+  document.body.classList.toggle('head-up', tall !== 'mid' || !!(window.matchMedia && matchMedia('(min-width:720px)').matches));
   $('#sheet').classList.toggle('page', tall === true); // Messages, Day summary...: fades in like a bottom-bar page, no slide from the bottom
   // New dispatch: the layer stays the whole screen tall and the app keeps the keyboard's room itself (see ndGlide)
   if (tall === 'mid') { fullH = Math.max(fullH, window.innerHeight); document.documentElement.style.setProperty('--full-h', `${fullH}px`); }
@@ -3543,6 +3549,7 @@ async function handleUser(user) {
     return;
   }
   if (!known) openApp(user);
+  framesSoon(); // Route Watcher / Route Planner ready in the background
   if (CAP) setupPush();
   else if (S.settings.notify) registerSw();
 }
@@ -4492,15 +4499,17 @@ const rwOn = () => RW_EMAILS.includes(String((S.user && S.user.email) || '').tri
 let rwFrame = null, rwFor = '';
 /* Route Watcher shows its computer layout only when its page is at least 1200 wide AND 560 tall (its own
    rule). Inside this app on a laptop the top bar and the bottom buttons left it under 560 tall, so it showed
-   its phone layout (Justin, 2026-12-20). On a screen 1200 wide or more it now covers the top bar too (the
-   bottom buttons stay), and if it is still under 560 tall it is drawn at 560 and shrunk to fit, so it is
-   always the computer layout there. Phones and tablets are unchanged. */
+   its phone layout (Justin, 2026-12-20). On a screen 1200 wide or more, if it is under 560 tall it is drawn at
+   560 and shrunk to fit, so it is always the computer layout there. It used to cover the top bar on computers;
+   now it never does (Justin, 2026-12-20: the Waiting / Scheduled numbers stay in sight on every tab). */
 const RW_DESK_W = 1200, RW_DESK_H = 560;
 function rwPlace() {
   const wide = window.innerWidth >= RW_DESK_W;
   document.body.classList.toggle('rw-desk', wide);
   const h = document.querySelector('.app-head');
-  const top = wide ? 0 : h ? Math.max(0, Math.round(h.getBoundingClientRect().bottom)) : 110;
+  // Always under the top bar and its Waiting / Scheduled / Sent today numbers, phone and computer (Justin, 2026-12-20:
+  // the bar must never be out of sight). Under 560 tall on a computer, Route Watcher is drawn at 560 and shrunk (below).
+  const top = h ? Math.max(0, Math.round(h.getBoundingClientRect().bottom)) : 110;
   document.documentElement.style.setProperty('--rw-top', `${top}px`);
   const panel = $('#panel-rw');
   if (!rwFrame || !panel || panel.hidden) return;
@@ -4522,9 +4531,17 @@ function rwSet(show) {
   panel.hidden = false;
   panel.classList.remove('rw-away');
   rwPlace();
+  rwLoad();
+}
+/* Make the Route Watcher frame (once per sign-in). Called on Map, and a few seconds after signing in (framesSoon) so it
+   is already open, invisible, when Map is tapped: no "Opening Route Watcher..." or its own loading (Justin, 2026-12-20). */
+function rwLoad() {
+  const panel = $('#panel-rw');
+  if (!panel) return;
   const who = String((S.user && S.user.uid) || '');
   if (rwFrame && rwFor !== who) rwReset(); // another account signed in on this device: start Route Watcher fresh
   if (rwFrame) return;
+  if (panel.hidden) { panel.classList.add('rw-away'); panel.hidden = false; } // loading in the background: full size, invisible
   rwFor = who;
   const msg = $('#rw-msg');
   msg.hidden = false;
@@ -4550,13 +4567,30 @@ function rwReset() {
   const panel = $('#panel-rw');
   if (panel && !document.body.classList.contains('rw-up')) { panel.hidden = true; panel.classList.remove('rw-away'); }
 }
+/* Signed in: open Route Watcher and Route Planner in the background (only for the accounts that have them), a few
+   seconds after this app is up so they don't slow it down. Switching to Map or Build Routes then shows them straight
+   away, already signed in (same web address = same sign-in in a browser).
+   Each one opened costs a Google map load (its own map), even if it is never looked at, so only the ones in
+   FRAMES_EARLY open early; the others open the first time they are used, then stay open (Justin, 2026-12-20: keep
+   Google requests down). */
+const FRAMES_EARLY = { rw: true, rp: false };
+let framesTimer = 0;
+function framesSoon() {
+  clearTimeout(framesTimer);
+  framesTimer = setTimeout(() => {
+    if (!S.user || $('#view-app').hidden) return;
+    if (FRAMES_EARLY.rw && rwOn()) rwLoad();
+    if (FRAMES_EARLY.rp && rpOn()) rpLoad('');
+  }, 3000);
+}
 // The top bar or the space for Route Watcher changed size (a turned phone, a resized window, an alert banner):
 // place it again, and once more on the next frame when the page has settled
 if (window.ResizeObserver) { try { const ro = new ResizeObserver(() => { if (rwFrame) rwPlace(); }); ro.observe(document.querySelector('.app-head')); ro.observe(document.getElementById('panel-rw')); } catch (e) { /* older phones: the resize event below */ } }
 addEventListener('resize', () => { if (rwFrame) { rwPlace(); requestAnimationFrame(rwPlace); } }); // also while away: it keeps its size there
 
 /* ---------------- Routes = Route Planner (Justin, 2026-12-20) ----------------
-   Today's Routes button opens the real Route Planner inside this app, the same way Map opens Route Watcher: its
+   Route Watcher's Build Routes button (on Map) opens the real Route Planner inside this app (Today's Routes button was
+   removed, Justin 2026-12-20: it is on the map now), the same way Map opens Route Watcher: its
    live page, untouched, so a driver's route is built or changed on its map exactly as in Route Planner (tap the
    stops in order, the blue route and red return line, ETA, start time, its Save). It is on the same web address
    as this app, so it is already signed in. Route Planner itself lets only justin@ec.com in and signs anyone else
@@ -4578,13 +4612,24 @@ function rpOpen(driver) {
   panel.classList.remove('rp-away');
   document.body.classList.add('rp-up');
   rwPlace();
+  rpLoad(pick);
+}
+/* Make the Route Planner frame (once per sign-in), or tell the open one which driver. Also called a few seconds after
+   signing in (framesSoon) so it is ready, invisible, before Build Routes is tapped. A driver asked for while it is
+   still loading is sent once it has loaded. */
+let rpLoaded = false, rpPending = '';
+function rpLoad(pick) {
+  const panel = $('#panel-rp');
+  if (!panel || !rpOn()) return;
   const who = String((S.user && S.user.uid) || '');
   if (rpFrame && rpFor !== who) rpReset();
   if (rpFrame) {
-    if (pick) { try { rpFrame.contentWindow.postMessage({ type: 'ec-pick-driver', driver: pick }, RP_ORIGIN); } catch (e) { /* closed meanwhile */ } }
+    if (pick && !rpLoaded) rpPending = pick;
+    else if (pick) { try { rpFrame.contentWindow.postMessage({ type: 'ec-pick-driver', driver: pick }, RP_ORIGIN); } catch (e) { /* closed meanwhile */ } }
     return;
   }
-  rpFor = who;
+  if (panel.hidden) { panel.classList.add('rp-away'); panel.hidden = false; } // loading in the background
+  rpFor = who; rpLoaded = false; rpPending = '';
   const msg = $('#rp-msg');
   msg.hidden = false;
   msg.innerHTML = '<span>Opening Route Planner\u2026</span>';
@@ -4592,7 +4637,12 @@ function rpOpen(driver) {
   rpFrame.id = 'rp-frame';
   rpFrame.title = 'Route Planner';
   rpFrame.setAttribute('allow', 'geolocation; clipboard-write; microphone; fullscreen');
-  rpFrame.addEventListener('load', () => { msg.hidden = true; });
+  rpFrame.addEventListener('load', () => {
+    msg.hidden = true;
+    rpLoaded = true;
+    const d = rpPending; rpPending = '';
+    if (d && rpFrame) { try { rpFrame.contentWindow.postMessage({ type: 'ec-pick-driver', driver: d }, RP_ORIGIN); } catch (e) { /* closed meanwhile */ } }
+  });
   const f = rpFrame;
   setTimeout(() => {
     if (rpFrame !== f || msg.hidden) return;
@@ -4609,7 +4659,7 @@ function rpClose() {
 }
 function rpReset() {
   if (rpFrame) rpFrame.remove();
-  rpFrame = null; rpFor = '';
+  rpFrame = null; rpFor = ''; rpLoaded = false; rpPending = '';
   const panel = $('#panel-rp');
   if (panel && !document.body.classList.contains('rp-up')) { panel.hidden = true; panel.classList.remove('rp-away'); }
 }
@@ -4810,7 +4860,6 @@ function switchTab(tab) {
   $('#qbar').hidden = false;
   if (tab === 'settings') renderSettings();
   const rhBtn = $('#rh-add-today'); if (rhBtn) rhBtn.hidden = !rhAddOn();
-  const rpBtn = $('#rp-open-today'); if (rpBtn) rpBtn.hidden = !rpOn();
   if (tab === 'queue') queueStick = true;
   renderAll();
   if (tab !== 'queue') { window.scrollTo(0, 0); fitQueue(); qMenuClose(); }
