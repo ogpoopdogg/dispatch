@@ -1885,7 +1885,14 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.getElementById('mic-fab')).display), 'none', 'the dispatch mic button stays off Route Watcher');
       await shot(pg, 'map-routewatcher');
       await pg.click('.tabbar [data-tab=done]');
-      await pg.waitForSelector('#panel-rw[hidden]', { state: 'attached' });
+      await pg.waitForSelector('#panel-rw.rw-away', { state: 'attached' });
+      // Another tab: Route Watcher is invisible and can't be tapped, but keeps its size (with display:none its page
+      // saw a 0 x 0 window and laid its driver cards out in a narrow column, still there on coming back)
+      const away = await pg.evaluate(() => { const p = document.getElementById('panel-rw'), f = document.getElementById('rw-frame'); return { vis: getComputedStyle(p).visibility, w: f.getBoundingClientRect().width, h: f.getBoundingClientRect().height, done: !document.getElementById('panel-done').hidden }; });
+      assert.ok(away.vis === 'hidden' && away.w === 390 && away.h > 300 && away.done, `kept full size while away: ${JSON.stringify(away)}`);
+      const fr0 = pg.frames().find((f) => /RouteWatcher/.test(f.url()));
+      assert.strictEqual(await fr0.evaluate(() => innerWidth), 390, 'its page still sees its full width');
+      assert.ok(await pg.isVisible('#panel-done h1, #panel-done .page-head, #panel-done'), 'Done shows');
       await pg.click('.tabbar [data-tab=map]');
       await pg.waitForSelector('#panel-rw:not([hidden])');
       assert.strictEqual(rwLoads, 1, 'kept open between tabs, not loaded again');
@@ -1912,6 +1919,47 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.waitForFunction(() => Math.round(document.getElementById('rw-frame').getBoundingClientRect().width) === 390);
       assert.ok(await pg.evaluate(() => Math.abs(document.getElementById('rw-frame').getBoundingClientRect().top - document.querySelector('.app-head').getBoundingClientRect().bottom) <= 1), 'phone: under the top bar');
       assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
+    // Routes (Today, justin@ec.com): the live Route Planner page over Today, loaded once, kept (invisible) when closed
+    {
+      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
+      const pg = pm.page;
+      let rpLoads = 0;
+      await pg.route(/app\.eandccourier\.ca\/routeplanner\//, (r) => { rpLoads++; r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>RP</title><body style="margin:0;background:#234">Route Planner</body>' }); });
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.click('.tabbar [data-tab=today]');
+      await pg.waitForSelector('#rp-open-today:not([hidden])');
+      assert.strictEqual(await pg.locator('#rp-frame').count(), 0, 'nothing loads until Routes is tapped');
+      await pg.click('#rp-open-today');
+      await pg.waitForSelector('#panel-rp:not([hidden]) #rp-frame');
+      assert.strictEqual(await pg.getAttribute('#rp-frame', 'src'), 'https://app.eandccourier.ca/routeplanner/index.html');
+      await pg.waitForSelector('#rp-msg[hidden]', { state: 'attached' });
+      const b = await pg.evaluate(() => { const f = document.getElementById('rp-frame').getBoundingClientRect(), n = document.querySelector('.tabbar').getBoundingClientRect(), dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h')) || 0, bar = document.querySelector('.rp-bar').getBoundingClientRect(); return { top: f.top, bar: bar.bottom, bottom: f.bottom, nav: n.top - dock, w: f.width }; });
+      assert.ok(Math.abs(b.top - b.bar) <= 1 && Math.abs(b.bottom - b.nav) <= 1 && b.w === 390, `Route Planner fills the space under its bar down to the bottom buttons: ${JSON.stringify(b)}`);
+      await shot(pg, 'routes-routeplanner');
+      await pg.click('[data-act=rp-close]');
+      await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
+      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.getElementById('panel-rp')).visibility), 'hidden');
+      assert.ok(await pg.isVisible('#rp-open-today'), 'back on Today');
+      await pg.click('#rp-open-today');
+      await pg.waitForSelector('#panel-rp:not(.rp-away)');
+      assert.strictEqual(rpLoads, 1, 'kept open: not loaded again');
+      // Any tab button closes it
+      await pg.click('.tabbar [data-tab=done]');
+      await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
+      assert.strictEqual(await pg.evaluate(() => document.body.classList.contains('rp-up')), false);
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
+    // Other dispatchers: no Routes button (Route Planner would sign them out)
+    {
+      const pm = await open(browser, base, { user: STAFF, data: DATA });
+      const pg = pm.page;
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      await pg.click('.tabbar [data-tab=today]');
+      await pg.waitForSelector('#panel-today:not([hidden])');
+      assert.ok(await pg.evaluate(() => document.getElementById('rp-open-today').hidden));
       await pg.close();
     }
     // Add to a driver's Route Helper list (justin@ec.com): drivers from the Time Clock by nickname, ONE stop written
