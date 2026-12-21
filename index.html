@@ -3702,7 +3702,7 @@ function startListening() {
     const all = snap.val() || {};
     S.done = Object.fromEntries(Object.entries(all).filter(([, r]) => r.status === 'dispatched'));
     if (S.tab === 'done') renderDone();
-    if (S.tab === 'queue') renderKpis();
+    renderKpis(); // "sent today" is on every page
   });
   let firstCancelled = true;
   listen(db.ref('requests').orderByChild('cancelled_at').startAt(sinceTs), (snap) => {
@@ -4469,6 +4469,10 @@ function renderAll() {
     ? { id: a.dataset.edit, where: a.dataset.where, start: a.selectionStart, end: a.selectionEnd } : null;
   renderCounts();
   syncAlerts();
+  /* The Waiting / Scheduled numbers sit on top of EVERY page, so they are redrawn on every page.
+     They used to be redrawn only by the Queue list, so on Map, Today, Done or Settings a new request
+     didn't show until Waiting was tapped (Justin, 2026-12-21). */
+  renderKpis();
   if (S.tab === 'queue') renderQueue();
   if (S.tab === 'scheduled') renderScheduled();
   if (S.tab === 'done') renderDone();

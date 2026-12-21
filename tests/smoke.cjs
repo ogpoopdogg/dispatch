@@ -175,6 +175,11 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     // Today: one list of lines by time, each with a coloured driver tag; driver dropdown + search on one bar
     await page.click('.tabbar [data-tab=today]');
     await page.waitForSelector('#panel-today:not([hidden]) .td-row');
+    // The Waiting number at the top is live on every page, not only on the Queue (it used to stay at 2 until tapped)
+    await page.evaluate(() => window.__fakeDb.put('requests/r9', { ref_no: 1209, status: 'new', company_id: 'c1', company_name: 'Acme Supply', pickup: { name: 'Acme Supply', address: '12 Main St' }, delivery: { name: 'Smith Co', address: '40 Park Ave' }, items_text: '1 box', payment: 'prepaid', when: 'asap', created_at: Date.now() }));
+    await page.waitForFunction(() => document.querySelector('#queue-kpis .kp-wait .kp-n').textContent === '3' && document.querySelector('#queue-kpis .kp-wait .kp-new'));
+    await page.evaluate(() => window.__fakeDb.put('requests/r9', null));
+    await page.waitForFunction(() => document.querySelector('#queue-kpis .kp-wait .kp-n').textContent === '2');
     assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.td-row .td-chip')].map((b) => b.textContent)), ['Mike']);
     assert.strictEqual(await page.textContent('.td-row .td-p'), 'Acme Supply');
     assert.strictEqual(await page.textContent('.td-row .td-dl'), '→Smith Co');
