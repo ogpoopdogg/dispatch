@@ -645,8 +645,11 @@ mark.hit{background:#ffe14d;color:#000;border-radius:3px;padding:0 1px;box-shado
 .cal-key .k.closed{background:#fbebeb;border-color:#e8b4b2}.cal-key .k.early{background:linear-gradient(135deg,var(--surface) 50%,#fbebeb 50%);border-color:#e8b4b2}.cal-key .k.set{box-shadow:inset 0 0 0 2px var(--ink)}
 .cal-list{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--ink-2)}
 .cal-early{display:flex;gap:8px;align-items:flex-end;margin-top:8px}.cal-early .field{flex:0 0 120px;margin:0}.cal-early .btn{flex:1}
-#settings-body{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
-@media (min-width:760px){#settings-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}#settings-body>.card:first-child{grid-row:span 3}}
+/* Settings: cards stack in columns with no gaps under the short ones (Justin, 2026-12-20: no dead space), each with a clear border */
+#settings-body{display:block}
+#settings-body>.card{display:block;margin:0 0 10px;break-inside:avoid;border:1.5px solid var(--line-strong);box-shadow:0 4px 14px -10px rgba(20,18,10,.35)}
+#settings-body>.card>h2{margin:-10px -12px 8px;padding:9px 12px;border-bottom:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0;background:var(--surface-2)}
+@media (min-width:760px){#settings-body{columns:2;column-gap:12px}}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:10px 12px;box-shadow:var(--sh-2)}
 .card>h2{display:flex;align-items:center;gap:8px;font-size:15px;font-stretch:100%;text-transform:none;letter-spacing:0;margin-bottom:6px}
 .card>h2 .i{width:22px;height:22px;padding:4px;border-radius:var(--r-xs);background:var(--yellow);color:#000;stroke-width:2.4}
@@ -1339,7 +1342,7 @@ body:not(.voice-on) [data-nd] input:not([type=number]):not([data-nd-unit]):focus
 [data-theme=light] .addr-chip{background:linear-gradient(180deg,#fff,#f5f3ec);box-shadow:0 1px 2px rgba(20,18,10,.08)}
 /* Group headings (Today, Thu Nov 19): a colored label */
 .group-head{background:transparent}
-.group-head span:first-child{padding:2px 8px;border-radius:99px;background:var(--ink);color:#fff;box-shadow:0 2px 6px -2px rgba(0,0,0,.35)}
+.group-head span:first-child{padding:2px 8px;border-radius:99px;background:var(--ink);color:var(--surface);box-shadow:0 2px 6px -2px rgba(0,0,0,.35)}
 #panel-scheduled .group-head span:first-child{background:var(--purple,#7048e8)}
 /* Done list: green / red / grey edge glow on each row by how it ended */
 [data-theme=light] .list,[data-theme=light] .board-group{box-shadow:var(--sh-card)}
@@ -2444,7 +2447,7 @@ function loadSettings() {
   delete st.form; // the old switches that hid New dispatch fields; the tap buttons hide them now
   st.nd = Object.assign({ payment: 'prepaid', type: 'box' }, st.nd); // how a New dispatch starts
   delete st.mode; // one Dispatch button now; the old main-button choice was removed
-  delete st.theme; // light only
+  if (st.theme !== 'dark') st.theme = 'light'; // Light (default) or Dark, picked in Settings
   Object.assign(st, { repeat: true, vibrate: true, wake: true }); // always on; no longer in Settings
   return st;
 }
@@ -2538,6 +2541,16 @@ function textSizeSettings() {
       <h2>${icon('edit')}Text size</h2>
       <p class="card-note">For this ${CAP ? 'phone' : 'computer'} only. Normal looks the same on every phone.${ph !== 100 ? ` This ${CAP ? 'phone' : 'screen'}’s own text size is set to <b>${ph}%</b>. The app doesn’t follow it, so everything still lines up.` : ''}</p>
       <div class="seg" role="radiogroup" aria-label="Text size">${TS_STEPS.map(([v, l]) => `<label><input type="radio" name="ts-size" value="${v}"${want === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    </section>`;
+}
+/* ---------- Look: Light or Dark (Justin, 2026-12-20) ----------
+   For the whole app, and Route Watcher (Map) and Route Planner inside it follow along. Kept on this phone or computer. */
+function themeSettings() {
+  const t = S.settings.theme === 'dark' ? 'dark' : 'light';
+  return `<section class="card" id="theme-card">
+      <h2>${icon('eye')}Light or dark</h2>
+      <p class="card-note">For the whole app, the Map and Route Planner too. Just this ${CAP ? 'phone' : 'computer'}.</p>
+      <div class="seg" role="radiogroup" aria-label="Light or dark">${[['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<label><input type="radio" name="theme" value="${v}"${t === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
     </section>`;
 }
 /* ---------- Install app (Settings > Install app, web version only) ----------
@@ -4546,7 +4559,7 @@ function rwLoad() {
   rwFrame.id = 'rw-frame';
   rwFrame.title = 'Route Watcher';
   rwFrame.setAttribute('allow', 'geolocation; clipboard-write; fullscreen');
-  rwFrame.addEventListener('load', () => { msg.hidden = true; });
+  rwFrame.addEventListener('load', () => { msg.hidden = true; framesTheme(); });
   // No page in 25 s (no signal, or the site refused to open inside the app): say so, with a way out
   const f = rwFrame;
   setTimeout(() => {
@@ -4636,6 +4649,7 @@ function rpLoad(pick) {
   rpFrame.addEventListener('load', () => {
     msg.hidden = true;
     rpLoaded = true;
+    framesTheme();
     const d = rpPending; rpPending = '';
     if (d && rpFrame) { try { rpFrame.contentWindow.postMessage({ type: 'ec-pick-driver', driver: d }, RP_ORIGIN); } catch (e) { /* closed meanwhile */ } }
   });
@@ -9125,6 +9139,7 @@ function renderSettings() {
   body.innerHTML = `
     ${isMaster() ? devicesSettings() + mainPhoneSettings() : ''}
     ${textSizeSettings()}
+    ${themeSettings()}
     ${installSettings()}
     ${contactsSettings()}
     ${(() => { try { return micSettings(); } catch (e) { return ''; } })()}
@@ -9179,6 +9194,14 @@ function renderSettings() {
     </section>`;
   instWire();
   $$('input[name=ts-size]', body).forEach((x) => x.addEventListener('change', () => { if (x.checked) tsSet(+x.value); }));
+  $$('input[name=theme]', body).forEach((x) => x.addEventListener('change', () => {
+    if (!x.checked) return;
+    S.settings.theme = x.value === 'dark' ? 'dark' : 'light';
+    saveSettings();
+    // Route Watcher and Route Planner read this when they open (same web address, so they start in the right look)
+    try { localStorage.setItem('ec_theme', S.settings.theme); } catch (e) { /* private mode */ }
+    applyTheme();
+  }));
   $$('input[name=map-type]', body).forEach((x) => x.addEventListener('change', () => { S.settings.mapType = x.value; saveSettings(); if (sp.map) spStyleMap(); }));
   const tr = $('[data-map-traffic]', body);
   if (tr) tr.addEventListener('change', () => { S.settings.mapTraffic = tr.checked; saveSettings(); if (sp.map) spStyleMap(); });
@@ -9243,7 +9266,19 @@ function mainPhonePicker(now) {
     </section>`;
 }
 const refreshSettings = () => { if (S.tab === 'settings' && !$('#view-app').hidden) renderSettings(); };
-function applyTheme() { document.documentElement.dataset.theme = 'light'; } // light only
+// Light (default) or Dark, from Settings > Look. Dark = the :root colours; light = the [data-theme=light] ones.
+function applyTheme() {
+  const t = S.settings && S.settings.theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+  framesTheme();
+}
+// Route Watcher (Map) and Route Planner inside this app take the same look (they only listen to this app)
+function framesTheme() {
+  const theme = S.settings && S.settings.theme === 'dark' ? 'dark' : 'light';
+  [typeof rwFrame !== 'undefined' && rwFrame, typeof rpFrame !== 'undefined' && rpFrame].forEach((f) => {
+    if (f && f.contentWindow) { try { f.contentWindow.postMessage({ type: 'ec-theme', theme }, 'https://app.eandccourier.ca'); } catch (e) { /* closed meanwhile */ } }
+  });
+}
 function testAlert() {
   unlockAudio();
   setTimeout(() => {
