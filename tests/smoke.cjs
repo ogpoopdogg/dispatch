@@ -58,6 +58,8 @@ async function open(browser, base, fake, init) {
   await page.route(/googleapis\.com|gstatic\.com\/(?!firebasejs)/, (r) => r.abort());
   // Playwright uses the route added last, so the general one goes first
   await page.route(/cloudfunctions\.net/, (r) => r.fulfill({ status: 204, body: '' }));
+  // Route Watcher / Route Planner pages (justin@ec.com opens Route Watcher in the background): a blank page unless a test serves its own
+  await page.route(/app\.eandccourier\.ca\/(RouteWatcher|routeplanner)\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>stub</title><body></body>' }));
   await page.route(/cloudfunctions\.net\/alertCheck/, (r) => r.fulfill({ contentType: 'application/json', body: '{"phones":2,"people":2}' }));
   // The newest published build (the live branch's version.json), with this page's code fingerprint, so the web page knows it is build 338
   await page.route(/api\.github\.com|raw\.githubusercontent\.com/, (r) => (/version\.json/.test(r.request().url())
