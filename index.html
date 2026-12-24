@@ -661,6 +661,19 @@ mark.hit{background:#ffe14d;color:#000;border-radius:3px;padding:0 1px;box-shado
 .set-cards>.card{display:block;margin:0 0 10px;break-inside:avoid;border:1.5px solid var(--line-strong);box-shadow:0 4px 14px -10px rgba(20,18,10,.35)}
 .set-cards>.card>h2{margin:-10px -12px 8px;padding:9px 12px;border-bottom:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0;background:var(--surface-2)}
 @media (min-width:760px){.set-cards{columns:2;column-gap:12px}}
+/* Computer (Justin, 2026-12-24): no blank gaps. The cards sit in rows of two and the shorter card of a row
+   grows to the height of the taller one (its buttons and boxes get bigger to fill it); a card left alone on
+   its row takes the whole width. The Owner group (only Justin sees it) keeps the old columns. */
+@media (min-width:1100px){
+  .set-group:not([data-g=own]) .set-cards{columns:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+  .set-group:not([data-g=own]) .set-cards>.card{margin:0;display:flex;flex-direction:column}
+  .set-group:not([data-g=own]) .set-cards>.card:last-child:nth-child(odd){grid-column:1/-1}
+  .set-group:not([data-g=own]) .set-cards>.card>.btn.block:last-child,.set-group:not([data-g=own]) .set-cards>.card>.set-rw-btns:last-child{margin-top:auto}
+  .set-group:not([data-g=own]) .set-cards>.card>.set-rw-btns{flex:1 1 auto;min-height:var(--ctl)}
+  .set-group:not([data-g=own]) .set-cards>.card>.set-rw-btns .btn{display:flex;align-items:center;justify-content:center;height:100%;min-height:56px;font-size:17px}
+  .set-group:not([data-g=own]) .set-cards>.card>.btn.block{min-height:52px}
+  .set-group:not([data-g=own]) .set-cards>.card .seg{min-height:52px}
+}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:10px 12px;box-shadow:var(--sh-2)}
 .card>h2{display:flex;align-items:center;gap:8px;font-size:15px;font-stretch:100%;text-transform:none;letter-spacing:0;margin-bottom:6px}
 .card>h2 .i{width:22px;height:22px;padding:4px;border-radius:var(--r-xs);background:var(--yellow);color:#000;stroke-width:2.4}
@@ -2108,6 +2121,83 @@ form.nd .nd-chip.set{background:var(--surface-2);border-color:var(--ink-3)}
 form.nd .nd-chip.open{background:var(--yellow-soft);border-color:var(--yellow-lo)}
 form.nd .nd-send .nd-label>span:first-child{color:var(--ink-2);letter-spacing:.07em}
 form.nd .nd-preview{border-radius:12px;border-width:1.5px}
+/* New dispatch, tidier again (Justin, 2026-12-24): Pickup and Delivery cards are exactly the same size (same title
+   line, same box), the option buttons sit in their own grey tray with more room between them, so boxes you type in
+   (white, framed) and buttons you tap (raised tiles) never look alike. Phone and computer. */
+form.nd .nd-route{gap:10px;margin-bottom:12px}
+form.nd .nd-route .nd-leg,form.nd .nd-route .nd-leg:first-child,.sheet.big form.nd .nd-route .nd-leg:first-child{padding:9px 12px 3px!important}
+form.nd .nd-route .nd-leg>h3,form.nd .nd-route .nd-leg:first-child>h3,.sheet.big form.nd .nd-route .nd-leg>h3{height:28px!important;margin-bottom:6px!important}
+form.nd .nd-leg .field input[data-nd-name]{width:100%;border:1.5px solid var(--line-strong);border-radius:10px;background:var(--field)}
+form.nd .nd-leg .field input[data-nd-name]:focus{border-color:var(--focus)}
+form.nd #nd-chips{gap:7px 6px!important;margin:0 0 12px!important;padding:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:14px}
+form.nd #nd-chips .nd-chip{min-height:42px;padding:0 3px;gap:3px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 1px 0 var(--line-strong),0 2px 6px -4px rgba(20,18,10,.35)}
+form.nd #nd-chips .nd-chip:hover{border-color:var(--ink-3)}
+form.nd #nd-chips .nd-chip.set{background:var(--surface);border-color:var(--ink-3)}
+form.nd #nd-chips .nd-chip.open{background:var(--yellow-soft);border-color:var(--yellow-lo)}
+form.nd #nd-chips .nd-chip.invalid{border-color:var(--danger);background:var(--danger-bg)}
+form.nd .nd-x{padding:0 2px}
+form.nd .nd-send{padding-top:10px}
+form.nd .nd-send .nd-label{margin-bottom:6px}
+form.nd .nd-go{gap:8px;margin-top:8px}
+@media (min-width:1100px){
+  #sheet.ndv .sheet-body{padding:14px 18px 16px}
+  form.nd .nd-route{gap:12px;margin-bottom:14px}
+  form.nd #nd-chips{gap:10px!important;padding:10px;margin-bottom:14px!important}
+  form.nd #nd-chips .nd-chip{min-height:44px;font-size:14.5px}
+  form.nd .nd-send{margin-left:-18px;margin-right:-18px;padding:12px 18px 16px}
+}
+/* ---------- Messages, cleaned up (Justin, 2026-12-24): looks like a real messages app ---------- */
+#sheet-body .msg-cos,.msg-side .msg-cos{display:block;box-shadow:none;border-radius:var(--r-lg)}
+.msg-cos .msg-co.row{padding:10px 12px;min-height:64px;margin:0;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;background:none}
+.msg-cos .msg-co.row::before{display:none}
+.msg-cos .msg-co.row:hover{background:var(--surface-2)}
+.msg-cos .msg-co.row.cur{background:var(--yellow-soft,#fff6d6);box-shadow:inset 3px 0 0 var(--yellow)}
+.msg-cos .msg-co .avatar[style]{width:42px;height:42px;background:hsl(var(--h,40) 70% 90%);color:hsl(var(--h,40) 55% 28%);font-size:14.5px;letter-spacing:.02em}
+.msg-co-top{align-items:center}
+.msg-co-top b{font-size:15.5px;font-weight:750}
+.msg-co.unread .msg-co-top b{font-weight:850}
+.msg-co-last{margin-top:2px;font-size:13.5px}
+.msg-day{display:flex;align-items:center;gap:10px;margin:14px 0 8px;font-size:11px;letter-spacing:.07em}
+.msg-day::before,.msg-day::after{content:'';flex:1;height:1px;background:var(--line)}
+.msg{max-width:min(78%,560px);padding:8px 13px 6px;border-radius:18px;font-size:15.5px;line-height:1.4}
+[data-theme] .msg.them,.msg.them{background:var(--surface-2);border:1px solid var(--line);color:var(--ink);box-shadow:none;border-bottom-left-radius:6px}
+.msg.me{border-bottom-right-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.msg>small{font-size:10.5px;margin-top:2px}
+.msg-who{margin:10px 0 3px 6px;font-size:11.5px;color:var(--ink-3)}
+.msg-sep{margin:10px 0 6px}
+.msg-sep .msg-ref{background:var(--surface);color:var(--ink-2)}
+.msg-compose .quick .chip-btn{min-height:32px;padding:0 12px;font-size:13.5px;font-weight:650;background:var(--surface);border:1px solid var(--line-strong)}
+.msg-compose .quick .chip-btn:hover{border-color:var(--yellow-lo)}
+.msg-send{flex:none;width:44px;height:44px;border-radius:50%}
+/* Computer: Messages takes the whole screen between the top bar and the bottom bar, customers on the left, the chat on the right */
+@media (min-width:1100px){
+  #sheet.msgfull{padding:var(--head-h) 0 calc(var(--nav-h) + var(--safe-b)) 0;align-items:stretch;justify-content:stretch}
+  #sheet.msgfull.open{background:var(--bg)}
+  #sheet.msgfull .sheet{flex:1;width:100%;max-width:none;height:auto!important;max-height:none!important;display:grid;grid-template-columns:minmax(320px,380px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding-bottom:0}
+  #sheet.msgfull .grab{display:none}
+  #sheet.msgfull .msg-side{grid-column:1;grid-row:1/3;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line-strong);background:var(--surface)}
+  #sheet.msgfull .msg-side[hidden]{display:none}
+  #sheet.msgfull .sheet-head{grid-column:2;grid-row:1;min-height:64px;padding:8px 14px 8px 20px;background:var(--surface)}
+  #sheet.msgfull .sheet-head h2{font-size:19px}
+  #sheet.msgfull .sheet-body{grid-column:2;grid-row:2;min-height:0;padding:12px 24px 14px;background:var(--bg)}
+  #sheet.msgfull .msg-compose{margin:6px -24px -14px;padding:10px 24px 14px}
+  #sheet.msgfull .msg-compose .quick{margin:0 -24px 8px;padding:0 24px}
+  #sheet.msgfull .msg-bar textarea{min-height:44px}
+  .msg-side-head{display:flex;align-items:center;gap:6px;min-height:64px;padding:8px 16px;border-bottom:1px solid var(--line)}
+  .msg-side-head b{font-size:20px;font-weight:850;letter-spacing:-.01em}
+  .msg-side-head .icon-btn{margin-left:-8px}
+  .msg-side>[data-msgs-view]{flex:1;min-height:0;display:flex;flex-direction:column}
+  .msg-side .msg-tools{padding:10px 12px;margin:0;border-bottom:1px solid var(--line)}
+  .msg-side .msg-cos{flex:1;min-height:0;overflow-y:auto;margin:0;border:0;border-radius:0}
+  .msg-side .msg-cos .msg-co:first-child{border-top:0}
+  .msg-side .msg-tip{margin:0;padding:8px;border-top:1px solid var(--line)}
+  .msg-side .msgs-empty,.msg-side .empty{margin:12px}
+  .msg-pick{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--ink-2)}
+  .msg-pick-i{display:grid;place-items:center;width:72px;height:72px;margin-bottom:12px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line)}
+  .msg-pick-i .i{width:32px;height:32px;color:var(--blue,#1f6feb)}
+  .msg-pick h3{font-size:18px;color:var(--ink);margin-bottom:4px}
+  .msg-pick p{font-size:14px;max-width:360px}
+}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0"/></symbol>
@@ -2288,6 +2378,7 @@ form.nd .nd-preview{border-radius:12px;border-width:1.5px}
 <div class="overlay" id="sheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
     <div class="grab" aria-hidden="true"></div>
+    <aside class="msg-side" id="msg-side" aria-label="Customers" hidden></aside>
     <div class="sheet-head"><button class="icon-btn sheet-back" type="button" data-act="msg-list" id="sheet-back" aria-label="All customers" hidden><svg class="i"><use href="#i-back"/></svg></button><div class="sheet-titles"><h2 id="sheet-title"></h2><div class="sheet-sub" id="sheet-sub" hidden></div></div><button class="head-link" type="button" data-act="nd-reset" id="sheet-reset" hidden>Clear</button><button class="head-teach" type="button" data-act="teach-mic" id="sheet-teach" hidden><svg class="i"><use href="#i-mic"/></svg>Teach the mic</button><button class="icon-btn sm" type="button" data-act="sheet-close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="sheet-body" id="sheet-body"></div>
   </div>
@@ -2513,6 +2604,8 @@ const tsSoon = () => { clearTimeout(tsLater); tsLater = setTimeout(tsApply, 120)
 try { new MutationObserver(tsSoon).observe(document.head, { childList: true }); } catch (e) { /* old phone: the app's own styles are still fixed */ }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tsSoon(); });
 addEventListener('resize', tsSoon);
+let msgWasDesk = null;
+addEventListener('resize', () => { const d = msgDesk(); if (msgWasDesk !== null && d !== msgWasDesk && msgSheetOpen()) refreshMsgs(); msgWasDesk = d; });
 function textSizeSettings() {
   const want = tsWanted(), ph = Math.round(tsPhone * 100);
   return `<section class="card" id="ts-card">
@@ -3002,6 +3095,8 @@ function readContacts() {
   try { return Object.assign({ drivers: {}, groups: {} }, JSON.parse(localStorage.getItem('ecd_contacts') || '{}')); } catch (e) { return { drivers: {}, groups: {} }; }
 }
 const byName = (o) => Object.entries(o || {}).sort((a, b) => String(a[1].name || '').localeCompare(String(b[1].name || '')));
+// Each customer's round picture gets its own soft colour (same name, same colour), like a messages app
+const avHue = (n) => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const cleanPhone = (v) => String(v || '').replace(/[^\d+]/g, '');
 function readCache() { try { return JSON.parse(localStorage.getItem('ecd_cache') || 'null'); } catch (e) { return null; } }
@@ -3378,6 +3473,7 @@ function openSheet(title, html, onMount, tall) {
   $('#sheet').classList.toggle('ndv', tall === 'mid');
   _hidePop();
   if (sheetOpen && ndOpen() && !/\bdata-nd[\s>]/.test(html)) ndForget(); // New dispatch swapped for another sheet
+  $('#sheet').classList.remove('msgfull'); $('#msg-side').hidden = true; $('#msg-side').innerHTML = ''; // Messages on a computer sets it again
   $('#sheet-title').textContent = title;
   $('#sheet-back').hidden = true;
   $('#sheet-sub').hidden = true;
@@ -5645,7 +5741,7 @@ function msgHead() {
   const back = $('#sheet-back'), sub = $('#sheet-sub');
   if (!back || !sub) return;
   const thread = msgInChat();
-  back.hidden = !thread && msgView !== 'archive';
+  back.hidden = msgDesk() || (!thread && msgView !== 'archive');
   back.setAttribute('aria-label', thread && msgFrom === 'archive' ? 'Archive' : 'All customers');
   const mine = thread ? Object.entries(S.pending || {}).filter(([, r]) => r && r.company_id === msgView).sort((a, b) => (a[1].created_at || 0) - (b[1].created_at || 0)) : [];
   sub.hidden = !mine.length;
@@ -5806,34 +5902,59 @@ function msgMark(text, q) {
 function msgCoRow(c, q, hit, tagArchived) {
   const name = coName(c.cid), m = hit || c.last;
   const owe = c.last.from === 'customer' && !c.archived;
-  return `<button class="row msg-co${c.unread ? ' unread' : ''}" type="button" data-act="msg-co" data-cid="${esc(c.cid)}">
-        <span class="avatar" aria-hidden="true">${esc(initials(name) || '?')}</span>
+  return `<button class="row msg-co${c.unread ? ' unread' : ''}${c.cid === msgView ? ' cur' : ''}" type="button" data-act="msg-co" data-cid="${esc(c.cid)}"${c.cid === msgView ? ' aria-current="true"' : ''}>
+        <span class="avatar" aria-hidden="true" style="--h:${avHue(name)}">${esc(initials(name) || '?')}</span>
         <span class="grow"><span class="msg-co-top"><b>${q ? msgMark(name, q) : esc(name)}</b>${tagArchived ? `<span class="chip arch">${icon('archive', 'sm')}Archived</span>` : ''}${owe ? '<span class="chip warn needs">Needs reply</span>' : ''}<small>${esc(msgDayLabel(m.at) === 'Today' ? fmtTime(m.at) : msgDayLabel(m.at))}</small></span>
         <span class="msg-co-last">${m.from === 'dispatch' ? 'You: ' : ''}${msgRef(m) ? `#${q ? msgMark(String(msgRef(m)), q) : esc(msgRef(m))} · ` : ''}${hit ? msgMark(m.text, q) : esc(m.text)}</span></span>
         ${c.unread ? `<span class="msg-count" aria-label="${c.unread} new">${c.unread}</span>` : ''}</button>`;
 }
+/* Computer (Justin, 2026-12-24): Messages opens on the whole screen like a real messages app, the customers
+   down the left side (always there) and the open chat on the right. Phones keep one screen at a time. */
+const msgDesk = () => !!(window.matchMedia && matchMedia('(min-width:1100px)').matches);
+const msgSideArch = () => msgView === 'archive' || (msgInChat() && msgFrom === 'archive');
+function msgSideRender() {
+  const side = $('#msg-side'), desk = msgDesk() && msgSheetOpen();
+  $('#sheet').classList.toggle('msgfull', desk);
+  if (!side) return;
+  side.hidden = !desk;
+  if (!desk) { side.innerHTML = ''; return; }
+  const top = side.querySelector('.msg-cos') ? side.querySelector('.msg-cos').scrollTop : 0;
+  const inArch = msgSideArch();
+  side.innerHTML = `<div class="msg-side-head">${inArch ? `<button class="icon-btn sm" type="button" data-act="msg-side-home" aria-label="Back to Messages">${icon('back')}</button><b>Archive</b>` : '<b>Chats</b>'}</div>${msgListPane(inArch)}`;
+  const l = side.querySelector('.msg-cos'); if (l) l.scrollTop = top;
+}
+// The list of customers (Messages or the Archive): search, Archive button, one row per chat
+function msgListPane(inArch) {
+  const all = msgCompanies();
+  const archived = all.filter((c) => c.archived);
+  const cos = inArch ? archived : all.filter((c) => !c.archived);
+  const err = S.msgsError ? `<p class="notice-err">Messages couldn’t load: ${esc(S.msgsError)}</p>` : '';
+  const view = inArch ? 'archive' : 'list';
+  const swap = msgSwap && !msgDesk() ? ' swap' : '';
+  if (!all.length) return `<div data-msgs-view="list" class="${swap}">${err}<div class="empty"><h3>No messages yet</h3><p>When a customer writes from Request Pickup, it shows here and on their card. The last ${MSG_DAYS} days are kept here.</p></div></div>`;
+  const q = msgSearch.trim().toLowerCase();
+  // Searching from Messages looks in the Archive too; those chats say Archived
+  const pool = inArch || !q ? cos : all;
+  const shown = pool.map((c) => ({ c, r: msgMatch(c, q) })).filter((x) => x.r.ok);
+  const archBtn = !inArch && archived.length ? `<button class="msg-arch-btn" type="button" data-act="msg-archive" aria-label="Archive, ${archived.length} chats">${icon('archive')}<span>Archive</span><b>${archived.length}</b></button>` : '';
+  const tools = `<div class="msg-tools"><div class="searchbox msg-search">${icon('search')}<input id="msg-q" type="search" value="${esc(msgSearch)}" placeholder="${inArch ? 'Search the archive' : 'Search messages'}" aria-label="${inArch ? 'Search the archive' : 'Search messages'}" autocomplete="off" enterkeyhint="search"></div>${archBtn}</div>`;
+  const rows = shown.map(({ c, r }) => msgCoRow(c, q, r.m, !inArch && c.archived)).join('');
+  const none = q ? `<p class="msgs-empty">No match for “${esc(msgSearch.trim())}”. <button class="head-link" type="button" data-act="msg-q-clear">Show all</button></p>`
+    : inArch ? '<p class="msgs-empty">Nothing in the archive.</p>' : '<p class="msgs-empty">No chats here. Archived ones are in the Archive.</p>';
+  const tip = shown.length && !q ? `<p class="msg-tip">${inArch ? 'Hold a chat to move it back or delete it.' : 'Hold a chat to archive or delete it.'}</p>` : '';
+  return `<div data-msgs-view="${view}" class="${swap}">${err}${tools}<div class="list msg-cos">${rows || none}</div>${tip}</div>`;
+}
 function msgsHtml() {
-  if (msgView === 'list' || msgView === 'archive' || !msgView) {
-    const inArch = msgView === 'archive';
-    const all = msgCompanies();
-    const archived = all.filter((c) => c.archived);
-    const cos = inArch ? archived : all.filter((c) => !c.archived);
-    const err = S.msgsError ? `<p class="notice-err">Messages couldn’t load: ${esc(S.msgsError)}</p>` : '';
-    const view = inArch ? 'archive' : 'list';
-    const swap = msgSwap ? ' swap' : '';
+  if (msgDesk() && !msgInChat()) {
+    // Computer, no chat open: the list is on the left, so the right side asks to pick one
     msgSwap = false;
-    if (!all.length) return `<div data-msgs-view="list" class="${swap}">${err}<div class="empty"><h3>No messages yet</h3><p>When a customer writes from Request Pickup, it shows here and on their card. The last ${MSG_DAYS} days are kept here.</p></div></div>`;
-    const q = msgSearch.trim().toLowerCase();
-    // Searching from Messages looks in the Archive too; those chats say Archived
-    const pool = inArch || !q ? cos : all;
-    const shown = pool.map((c) => ({ c, r: msgMatch(c, q) })).filter((x) => x.r.ok);
-    const archBtn = !inArch && archived.length ? `<button class="msg-arch-btn" type="button" data-act="msg-archive" aria-label="Archive, ${archived.length} chats">${icon('archive')}<span>Archive</span><b>${archived.length}</b></button>` : '';
-    const tools = `<div class="msg-tools"><div class="searchbox msg-search">${icon('search')}<input id="msg-q" type="search" value="${esc(msgSearch)}" placeholder="${inArch ? 'Search the archive' : 'Search messages'}" aria-label="${inArch ? 'Search the archive' : 'Search messages'}" autocomplete="off" enterkeyhint="search"></div>${archBtn}</div>`;
-    const rows = shown.map(({ c, r }) => msgCoRow(c, q, r.m, !inArch && c.archived)).join('');
-    const none = q ? `<p class="msgs-empty">No match for “${esc(msgSearch.trim())}”. <button class="head-link" type="button" data-act="msg-q-clear">Show all</button></p>`
-      : inArch ? '<p class="msgs-empty">Nothing in the archive.</p>' : '<p class="msgs-empty">No chats here. Archived ones are in the Archive.</p>';
-    const tip = shown.length && !q ? `<p class="msg-tip">${inArch ? 'Hold a chat to move it back or delete it.' : 'Hold a chat to archive or delete it.'}</p>` : '';
-    return `<div data-msgs-view="${view}" class="${swap}">${err}${tools}<div class="list msg-cos">${rows || none}</div>${tip}</div>`;
+    const n = msgCompanies().length;
+    return `<div data-msgs-view="${msgView === 'archive' ? 'archive' : 'list'}" class="msg-pick"><span class="msg-pick-i">${icon('chat')}</span><h3>${n ? 'Pick a chat on the left' : 'No messages yet'}</h3><p>${n ? 'The newest chats are at the top. Customers write from Request Pickup.' : `When a customer writes from Request Pickup, it shows here. The last ${MSG_DAYS} days are kept.`}</p></div>`;
+  }
+  if (msgView === 'list' || msgView === 'archive' || !msgView) {
+    const out = msgListPane(msgView === 'archive');
+    msgSwap = false;
+    return out;
   }
   const cid = msgView, name = coName(cid);
   const list = coMsgs(cid);
@@ -5890,6 +6011,7 @@ function openMessages(cid, rid) {
   msgFrom = 'list';
   if (rid) msgAbout = rid;
   openSheet(cid ? coName(cid) : 'Messages', msgsHtml(), () => { if (cid) msgScrollEnd(); msgWatch(); }, true);
+  msgSideRender();
   msgHead();
   if (cid) markCoSeen(cid);
 }
@@ -5907,6 +6029,7 @@ function refreshMsgs() {
   $('#sheet-title').textContent = msgView === 'list' ? 'Messages' : msgView === 'archive' ? 'Archive' : coName(msgView);
   const q = $('#msg-q'), searching = q && q === document.activeElement;
   body.innerHTML = msgsHtml();
+  msgSideRender();
   msgHead();
   if (searching) { const again = $('#msg-q'); if (again) { again.focus({ preventScroll: true }); again.setSelectionRange(again.value.length, again.value.length); } }
   const grew = msgInChat() && $$('#msg-list .msg').length > count;
@@ -5927,7 +6050,7 @@ let coHold = null, coHeldAt = 0, coMenu = null;
 function coHoldStop() { if (!coHold) return; clearTimeout(coHold.t); coHold.b.classList.remove('holding'); coHold = null; }
 document.addEventListener('pointerdown', (e) => {
   coHeldAt = 0;
-  const b = e.target.closest && e.target.closest('#sheet-body .msg-cos .msg-co[data-cid]');
+  const b = e.target.closest && e.target.closest('#sheet .msg-cos .msg-co[data-cid]');
   if (!b) return;
   coHoldStop();
   b.classList.add('holding');
@@ -5943,8 +6066,8 @@ document.addEventListener('pointermove', (e) => { if (coHold && Math.hypot(e.cli
 ['pointerup', 'pointercancel'].forEach((t) => document.addEventListener(t, coHoldStop));
 document.addEventListener('scroll', coHoldStop, true);
 // The click that ends a hold doesn't also open the chat; no long-press menu from the phone
-document.addEventListener('click', (e) => { if (coHeldAt && Date.now() - coHeldAt < 1500 && e.target.closest && e.target.closest('#sheet-body .msg-cos')) { e.preventDefault(); e.stopImmediatePropagation(); coHeldAt = 0; } }, true);
-document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('#sheet-body .msg-co')) e.preventDefault(); });
+document.addEventListener('click', (e) => { if (coHeldAt && Date.now() - coHeldAt < 1500 && e.target.closest && e.target.closest('#sheet .msg-cos')) { e.preventDefault(); e.stopImmediatePropagation(); coHeldAt = 0; } }, true);
+document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('#sheet .msg-co')) e.preventDefault(); });
 function coMenuOpen(cid, row) {
   coMenuClose(true);
   const c = msgCompanies().find((x) => x.cid === cid);
@@ -9138,10 +9261,11 @@ document.addEventListener('click', async (e) => {
     case 'addr-map': setAddrMode(id, { map: el.getAttribute('aria-pressed') !== 'true' }); break;
     case 'quick-reply': quickFill(el); break;
     case 'open-msgs': openMessages(el.dataset.cid || '', id); break;
-    case 'msg-co': msgFrom = msgView === 'archive' ? 'archive' : 'list'; msgView = el.dataset.cid; msgAbout = ''; msgSwap = true; refreshMsgs(); msgScrollEnd(); markCoSeen(msgView); break;
+    case 'msg-co': msgFrom = msgSideArch() ? 'archive' : 'list'; msgView = el.dataset.cid; msgAbout = ''; msgSwap = true; refreshMsgs(); msgScrollEnd(); markCoSeen(msgView); break;
     case 'msg-q-clear': msgSearch = ''; refreshMsgs(); break;
     case 'msg-list': if (!msgInChat()) msgSearch = ''; msgView = msgInChat() && msgFrom === 'archive' ? 'archive' : 'list'; msgFrom = 'list'; msgSwap = true; refreshMsgs(); $('#sheet-body').scrollTop = 0; break;
-    case 'msg-archive': msgView = 'archive'; msgSearch = ''; msgSwap = true; refreshMsgs(); $('#sheet-body').scrollTop = 0; break;
+    case 'msg-side-home': msgFrom = 'list'; msgSearch = ''; if (!msgInChat()) msgView = 'list'; refreshMsgs(); break;
+    case 'msg-archive': msgFrom = 'archive'; if (!(msgDesk() && msgInChat())) msgView = 'archive'; msgSearch = ''; msgSwap = true; refreshMsgs(); $('#sheet-body').scrollTop = 0; break;
     case 'co-menu-do': coMenuDo(el.dataset.do); break;
     case 'co-menu-close': coMenuClose(); break;
     case 'msg-banner': { const a = msgAlert; msgAlert = null; renderMsgUi(); if (a) openMessages(a.cid, a.rid); else openMessages(); break; }
@@ -9686,7 +9810,10 @@ function devDelete(id) {
 const MicNative = CAP && CAP.isPluginAvailable && CAP.isPluginAvailable('Mic') ? CAP.registerPlugin('Mic') : null;
 const NativeSpeech = CAP && !MicNative ? CAP.registerPlugin('SpeechRecognition') : null; // older APKs
 const WebSpeech = window.SpeechRecognition || window.webkitSpeechRecognition || null;
-const voiceCan = () => !!(MicNative || NativeSpeech || WebSpeech);
+// No mic at all on a computer (Justin, 2026-12-24: the mic is never used on the desktop version): the browser's
+// speech engine is only used on a touch phone or tablet; the phone app always has its own
+const deskNoMic = () => !CAP && !!(window.matchMedia && (matchMedia('(hover:hover) and (pointer:fine)').matches || matchMedia('(min-width:1100px)').matches));
+const voiceCan = () => !!(MicNative || NativeSpeech || (WebSpeech && !deskNoMic()));
 let micEv = null; // the listen that's on now gets the phone's mic events
 if (MicNative) MicNative.addListener('mic', (d) => { if (micEv) micEv(d); }).catch(() => {});
 // The short click when a mic starts (the app's own click is played by MicPlugin)

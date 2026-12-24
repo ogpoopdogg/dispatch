@@ -1836,6 +1836,36 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
+    // Computer: no mic anywhere; Messages fills the screen with the customers on the left and the chat on the right
+    {
+      const pm = await open(browser, base, { user: STAFF, data: DATA }, () => { window.SpeechRecognition = window.webkitSpeechRecognition = class { start() {} stop() {} abort() {} }; });
+      const pg = pm.page;
+      await pg.setViewportSize({ width: 1440, height: 900 });
+      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
+      assert.strictEqual(await pg.evaluate(() => document.body.classList.contains('mic-ok')), false, 'no mic on a computer, even where the browser could listen');
+      assert.strictEqual(await pg.isVisible('#mic-fab'), false, 'no round mic');
+      await pg.evaluate(() => window.__fakeDb.put('messages/dk1', { rid: 'general', company_id: 'c1', from: 'customer', text: 'Hello from the desk', at: Date.now(), by_uid: 'u9', by_name: 'Pat' }));
+      await pg.click('#msg-btn');
+      await pg.waitForSelector('#sheet.msgfull #msg-side .msg-co[data-cid=c1]');
+      const box = await pg.evaluate(() => { return { w: document.querySelector('#sheet .sheet').offsetWidth, vw: document.documentElement.clientWidth }; });
+      assert.ok(Math.abs(box.w - box.vw) <= 2, 'Messages is as wide as the screen');
+      assert.ok(await pg.isVisible('#sheet-body .msg-pick'), 'no chat open yet: pick one on the left');
+      await pg.click('#msg-side .msg-co[data-cid=c1]');
+      await pg.waitForSelector('#sheet-body [data-msgs-view=thread][data-cid=c1]');
+      assert.ok(await pg.isVisible('#msg-side .msg-co.cur[data-cid=c1]'), 'the customers stay on the left, the open one lit');
+      assert.strictEqual(await pg.isVisible('#sheet-back'), false, 'no back arrow: the list is always there');
+      assert.strictEqual(await pg.isVisible('#sheet-body .msg-te-mic'), false, 'no small mic in the message box');
+      await pg.keyboard.press('Escape');
+      await pg.waitForTimeout(300);
+      await pg.evaluate(() => openNewDispatch());
+      await pg.waitForSelector('#nd-delivery-name');
+      assert.strictEqual(await pg.isVisible('#sheet-teach'), false, 'no Teach the mic');
+      assert.strictEqual(await pg.isVisible('.nd-te-mic'), false, 'no mic in the driver text box');
+      const w = await pg.evaluate(() => ['pickup', 'delivery'].map((k) => { const r = document.getElementById(`nd-${k}-name`).getBoundingClientRect(); const c = document.getElementById(`nd-${k}-name`).closest('.nd-leg').getBoundingClientRect(); return [Math.round(r.width), Math.round(c.height)]; }));
+      assert.deepStrictEqual(w[0], w[1], 'Pickup and Delivery boxes and cards are the same size');
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
     // Master account (justin@ec.com) on the computer: Devices list, and an X on each Done row deletes the job for good (Undo brings it back)
     {
       const pm = await open(browser, base, { user: { uid: 'staff1', email: 'Justin@ec.com' }, data: DATA });
