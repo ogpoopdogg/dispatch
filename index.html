@@ -1206,7 +1206,8 @@ body:not(.voice-on) [data-nd] input:not([type=number]):not([data-nd-unit]):focus
 .van.c2{border-color:rgba(0,0,0,.28);animation:vanPulse2 1.6s ease-in-out .2s infinite}
 @keyframes vanPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(38,163,86,.55),0 2px 10px -2px rgba(38,163,86,.5)}50%{transform:scale(1.06);box-shadow:0 0 0 7px rgba(38,163,86,0),0 4px 18px 0 rgba(38,163,86,.6)}}
 @keyframes vanPulse2{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,0,0,.18)}50%{transform:scale(1.04);box-shadow:0 0 0 6px rgba(0,0,0,0)}}
-.sp-map{position:relative;flex:1 1 auto;min-height:110px;margin-bottom:8px;border-radius:14px;overflow:hidden;background:#e8e6df;border:1px solid var(--line)}
+.sp-map{position:relative;flex:1 1 auto;min-height:110px;margin-bottom:8px;border-radius:14px;overflow:hidden;background:#e5e3df;border:1px solid var(--line)}
+[data-theme=dark] .sp-map{background:#12141d}
 .sp-canvas{position:absolute;inset:0}
 /* Full map: the map takes the whole panel for a closer look; the button (or Back) brings the drivers back */
 .sp-full{position:absolute;top:8px;right:8px;z-index:2;display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 11px 0 9px;border:1px solid rgba(0,0,0,.12);border-radius:99px;background:rgba(255,255,255,.95);color:#111;font:inherit;font-size:13px;font-weight:800;box-shadow:0 1px 4px rgba(0,0,0,.18);cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -1888,68 +1889,10 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
 .rw-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#a7a59e;font-size:14px}
 .rw-msg[hidden]{display:none}
 body.rw-up .mic-fab,body.rw-up .mic-hear{display:none!important}
-body.rp-up .mic-fab,body.rp-up .mic-hear{display:none!important}
-/* Routes: Route Planner over Today, with a slim bar to close it (the bottom buttons stay) */
-.rp-panel{z-index:21}
-body.rw-desk .rp-panel{z-index:32}
-.rp-bar{position:absolute;left:0;right:0;top:0;height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 10px 0 14px;background:#11131a;color:#f4f1e8;border-bottom:1px solid rgba(255,255,255,.12);font-size:15px}
-.rp-panel iframe{top:52px;height:calc(100% - 52px)}
-.rp-panel .rw-msg{top:52px}
-/* Close: a big ✕ (Justin, 2026-12-20) */
-.rp-x{width:46px;height:46px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:#f4f1e8;font-size:26px;font-weight:700;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.rp-x:hover{background:rgba(255,255,255,.18)}
-.rp-x:active{transform:scale(.94)}
-body .rp-panel.rp-away{visibility:hidden;pointer-events:none;z-index:-1;animation:none}
 .head-btns{display:inline-flex;gap:6px;margin-left:auto}
 .head-btns .head-btn{margin-left:0}
 body.rw-desk .rw-panel{z-index:31}
 body .rw-panel.rw-away{visibility:hidden;pointer-events:none;z-index:-1;animation:none} /* another tab: invisible but full size */ /* computer: over the top bar too (sheets and pop-ups still open above it) */
-/* Add to a driver's Route Helper list (rhOpen) */
-.rh-form{display:flex;flex-direction:column;gap:10px}
-.rh-form .field{margin:0}
-/* Pick the driver: big tiles in the van's RouteWatcher colour (slate: on the clock with no GPS van); not clocked in =
-   greyed out but still pickable. data-d 0-4 (rhFit) makes them smaller until every driver fits with no scrolling. */
-.rh-form .rh-lbl{font-size:15.5px;font-weight:800;color:var(--ink)}
-.rh-drivers{--rh-min:150px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--rh-min),1fr));gap:8px}
-.rh-drv{--c:#64748b;position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:62px;padding:8px 10px;border:2px solid color-mix(in srgb,var(--c) 55%,var(--line-strong));border-left:7px solid var(--c);border-radius:12px;background:color-mix(in srgb,var(--c) 9%,var(--surface));color:var(--ink);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform var(--t-fast) ease,background var(--t-fast) ease,box-shadow var(--t-fast) ease,opacity var(--t-fast) ease}
-.rh-drv:active{transform:scale(.97)}
-.rh-ab{flex:none;width:36px;height:36px;border-radius:10px;background:var(--c);color:#fff;font-size:18px;font-weight:800;display:grid;place-items:center;text-shadow:0 1px 2px rgba(0,0,0,.35)}
-.rh-nm{flex:1;min-width:0;line-height:1.15}
-.rh-nm b{display:block;font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rh-nm small{display:block;font-size:12.5px;font-weight:650;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rh-tick{display:none;flex:none;width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;font-size:15px;font-weight:900;place-items:center}
-.rh-drv.off{--c:#a3a7ae;opacity:.5;border-style:dashed;border-left-style:solid;border-left-width:3px;background:var(--surface-2);box-shadow:none}
-.rh-drv.off .rh-nm b{font-weight:650}
-.rh-drv[aria-pressed=true]{opacity:1;border-color:var(--c);border-style:solid;background:color-mix(in srgb,var(--c) 24%,var(--surface));box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 35%,transparent)}
-.rh-drv[aria-pressed=true] .rh-tick{display:grid}
-.rh-drivers[data-d="1"]{--rh-min:108px;gap:6px}
-.rh-drivers[data-d="1"] .rh-drv{min-height:50px;gap:7px;padding:5px 7px;border-left-width:6px}
-.rh-drivers[data-d="1"] .rh-ab{width:28px;height:28px;border-radius:8px;font-size:15px}
-.rh-drivers[data-d="1"] .rh-nm b{font-size:15px}
-.rh-drivers[data-d="1"] .rh-nm small{font-size:11.5px}
-.rh-drivers[data-d="2"]{--rh-min:88px;gap:5px}
-.rh-drivers[data-d="2"] .rh-drv{min-height:42px;gap:5px;padding:3px 5px;border-left-width:5px;border-radius:10px}
-.rh-drivers[data-d="2"] .rh-ab{width:22px;height:22px;border-radius:6px;font-size:12px}
-.rh-drivers[data-d="2"] .rh-nm b{font-size:13.5px}
-.rh-drivers[data-d="2"] .rh-nm small{font-size:10.5px}
-.rh-drivers[data-d="3"]{--rh-min:72px;gap:4px}
-.rh-drivers[data-d="4"]{--rh-min:60px;gap:3px}
-.rh-drivers[data-d="3"] .rh-drv,.rh-drivers[data-d="4"] .rh-drv{min-height:34px;padding:2px 6px;border-left-width:5px;border-radius:9px}
-.rh-drivers[data-d="4"] .rh-drv{min-height:30px;padding:2px 4px}
-.rh-drivers[data-d="3"] .rh-ab,.rh-drivers[data-d="4"] .rh-ab,.rh-drivers[data-d="3"] small,.rh-drivers[data-d="4"] small{display:none}
-.rh-drivers[data-d="3"] .rh-nm b{font-size:13px}
-.rh-drivers[data-d="4"] .rh-nm b{font-size:12px}
-.rh-drivers[data-d="2"] .rh-drv[aria-pressed=true] .rh-tick,.rh-drivers[data-d="3"] .rh-drv[aria-pressed=true] .rh-tick,.rh-drivers[data-d="4"] .rh-drv[aria-pressed=true] .rh-tick{display:none}
-.rh-where{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px}
-/* Emoji buttons (Group Chat, Send to driver, Route Helper): Send to driver is the widest */
-.job-row.emo-row .btn{flex:1 1 0;padding:0}
-.job-row.emo-row .btn-primary{flex:1.6 1 0}
-.emo-row .em{display:block;margin:0;font-size:20px;line-height:1;opacity:.82;filter:drop-shadow(0 1px 1px rgba(0,0,0,.22));transition:opacity var(--t-fast) ease,transform var(--t-fast) ease}
-.job.full .job-actions.emo-row .em,.nd-three .em{font-size:24px}
-.emo-row .btn:active .em{opacity:1;transform:scale(.92)}
-.nd-pair.nd-three{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr)}
-.nd-pair.nd-three .btn{padding:0}
-.rh-note{margin:0;font-size:13px;color:var(--ink-2)}
 .app-main>section.rw-panel:not([hidden]){animation:rwIn var(--t-slow) var(--out) both}
 @keyframes rwIn{from{opacity:0}}
 .mt-map{flex:1;min-height:240px;border-radius:14px;border:1px solid var(--line-strong);overflow:hidden;background:#e8eef3}
@@ -2280,12 +2223,6 @@ form.nd .nd-preview{border-radius:12px;border-width:1.5px}
     <!-- Map for accounts with Route Watcher in the Map button: its live page (rwShow) -->
     <section id="panel-rw" class="rw-panel" hidden aria-label="Route Watcher">
       <div class="rw-msg" id="rw-msg"><span>Opening Route Watcher…</span></div>
-    </section>
-
-    <!-- Routes (Today): the live Route Planner page, to build or change a driver's route on its map (rpOpen) -->
-    <section id="panel-rp" class="rw-panel rp-panel" hidden aria-label="Route Planner">
-      <div class="rp-bar"><b>Route Planner</b><button class="rp-x" type="button" data-act="rp-close" aria-label="Close Route Planner" title="Close">&#x2715;</button></div>
-      <div class="rw-msg" id="rp-msg"><span>Opening Route Planner…</span></div>
     </section>
 
     <!-- Today: one column per driver, what each one got -->
@@ -3213,7 +3150,6 @@ async function signOut() {
   await removePushToken(); // stop alerts to this phone while signed out
   await mainPhoneOff(); // signed out: this phone stops sending the computer's texts (Justin, 2026-12-01)
   rwReset(); // the next person to sign in on this device starts Route Watcher fresh
-  rpClose(); rpReset(); // ...and Route Planner
   auth.signOut();
 }
 /* ---------------- Alert sound (Settings > When the app is closed) ----------------
@@ -3779,8 +3715,10 @@ function startListening() {
   // Who has which van today, from Timeclock: GPS vans and vans with no GPS yet (timeclock/vans, ids start with van_)
   listen(db.ref('timeclock/vehicle_claims'), (snap) => { sp.claims = snap.val() || {}; sp.claimsOk = true; spRender(); if (S.tab === 'map') mtDriversRender(); }, () => { sp.claimsOk = false; });
   listen(db.ref('timeclock/vans'), (snap) => { sp.tcVans = snap.val() || {}; spRender(); if (S.tab === 'map') mtDriversRender(); }, () => {});
-  // Google Maps is big: load it once the app has settled (Map, Send to driver and New dispatch load it at once when opened)
-  setTimeout(() => { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 0)); idle(() => { loadMaps(); spMapReady(); }, { timeout: 3000 }); }, 3000);
+  // Google Maps is big: load it once the app has settled (Map, Send to driver and New dispatch load it at once when opened).
+  // Only the code: Send to driver's map is made the first time that panel opens, since every map made is a Google map
+  // load that is paid for, even if nobody looks at it (Justin, 2026-12-24).
+  setTimeout(() => { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 0)); idle(() => { loadMaps(); }, { timeout: 3000 }); }, 3000);
   // Business hours for the 10-minute "jobs waiting" reminders (sent by the remindQueue function)
   listen(db.ref('dispatch_settings/reminders'), (snap) => { S.reminders = Object.assign({}, REMINDER_DEFAULTS, snap.val() || {}); refreshSettings(); },
     () => { S.remindersError = true; refreshSettings(); });
@@ -3866,14 +3804,7 @@ const groupChatButton = (id) => (hasDrivers() ? `<button class="btn btn-secondar
 /* The card's buttons. With Route Helper on (Justin only for now) there are three, so they are big emojis
    instead of words (Justin, 2026-12-20): 👥 Group Chat, 💬 Send to driver (yellow, widest), 🚐 Route Helper.
    The words stay as each button's label for screen readers and the hover tip. */
-function jobActions(id) {
-  if (!rhAddOn()) return `<div class="job-actions job-row">${groupChatButton(id)}${sendButtons(id)}</div>`;
-  const b = (cls, act, em, label) => `<button class="btn ${cls} emo" type="button" data-act="${act}" data-id="${esc(id)}" aria-label="${label}" title="${label}"><span class="em" aria-hidden="true">${em}</span></button>`;
-  const send = hasDrivers()
-    ? b('btn-secondary', 'dispatch', '👥', 'Group Chat') + b('btn-primary', 'pick-driver', '💬', 'Send to driver')
-    : b('btn-primary', 'dispatch', '👥', 'Group Chat');
-  return `<div class="job-actions job-row emo-row">${send}${b('btn-secondary', 'rh-add', '🚐', 'Send to Route Helper')}</div>`;
-}
+function jobActions(id) { return `<div class="job-actions job-row">${groupChatButton(id)}${sendButtons(id)}</div>`; }
 const shownCards = new Set();
 const openCards = new Set(); // cards showing their text (tapped "Text")
 let enterIdx = 0;
@@ -4500,6 +4431,7 @@ function renderAll() {
     ? { id: a.dataset.edit, where: a.dataset.where, start: a.selectionStart, end: a.selectionEnd } : null;
   renderCounts();
   syncAlerts();
+  rwPickups();
   /* The Waiting / Scheduled numbers sit on top of EVERY page, so they are redrawn on every page.
      They used to be redrawn only by the Queue list, so on Map, Today, Done or Settings a new request
      didn't show until Waiting was tapped (Justin, 2026-12-21). */
@@ -4523,14 +4455,17 @@ function renderAll() {
    works exactly as it does on its own (phone and computer) and gets Route Watcher's updates by itself.
    Loaded the first time Map is opened, then kept open while other tabs are used. Route Watcher puts itself
    to sleep as it always does (5 minutes without a touch, or the screen off), so it asks for no extra GPS.
-   It has its own sign-in (signed in once inside it). For now only justin@ec.com gets it; everyone else keeps
-   the old Map page until Justin turns it on for every dispatcher (add them to RW_EMAILS, or return true). */
-/* ?in=dispatch tells Route Watcher it is inside this app: only then (and only for its EC_RT_EMAILS) it shows its Routes and
-   Build route buttons on the map (Justin, 2026-12-21: one map with every van and every driver's stops). */
+   It has its own sign-in (signed in once inside it).
+   On for every dispatcher (Justin, 2026-12-24), as long as no new phone app is needed: the phone app shows a web page
+   from app.eandccourier.ca inside itself only from build RW_APK_MIN on (capacitor.config.json allowNavigation, added in
+   build 391), so phone apps built before that keep the old Map page. Justin's own phone keeps Route Watcher as before. */
+/* ?in=dispatch tells Route Watcher it is inside this app: only then it shows its Show Routes / Past Routes buttons, the
+   map tools and the waiting pickups (Justin, 2026-12-21: one map with every van and every driver's stops). */
 const RW_URL = 'https://app.eandccourier.ca/RouteWatcher/index.html?in=dispatch';
 const RW_ALONE_URL = 'https://app.eandccourier.ca/RouteWatcher/index.html';
-const RW_EMAILS = [MASTER_EMAIL];
-const rwOn = () => RW_EMAILS.includes(String((S.user && S.user.email) || '').trim().toLowerCase());
+const RW_APK_MIN = 391;
+function rwOldApp() { return !!CAP && (window.__ecdBuilt || 0) < RW_APK_MIN; } // a phone app built before build 391
+const rwOn = () => !!S.user && (!rwOldApp() || isMaster());
 let rwFrame = null, rwFor = '';
 /* Route Watcher shows its computer layout only when its page is at least 1200 wide AND 560 tall (its own
    rule). Inside this app on a laptop the top bar and the bottom buttons left it under 560 tall, so it showed
@@ -4567,7 +4502,41 @@ function rwSet(show) {
   panel.classList.remove('rw-away');
   rwPlace();
   rwLoad();
+  rwTell({ type: 'ec-wake' }); // asleep after 5 minutes with no touch inside it: awake (fresh vans) the moment Map opens
 }
+// A message to the Route Watcher page inside this app (nothing happens if it isn't open)
+function rwTell(msg) {
+  if (!rwFrame || !rwFrame.contentWindow) return;
+  try { rwFrame.contentWindow.postMessage(msg, 'https://app.eandccourier.ca'); } catch (e) { /* closed meanwhile */ }
+}
+/* The waiting pickups, for Route Watcher's map: number, pickup name, map spot (the job's own, or one already looked up and
+   kept: never a new Google lookup) and late or not. Sent again only when something on the pins changes. */
+let rwPinsSig = '';
+function rwPickups(force) {
+  if (!rwFrame) return;
+  const list = [];
+  queueList().forEach(([id, r]) => {
+    const L = r.pickup || {};
+    const at = L.lat != null && isFinite(+L.lat) ? { lat: +L.lat, lng: +L.lng } : geoCached(L);
+    if (!at) return;
+    list.push({ id, no: r.ref_no == null ? '' : String(r.ref_no), name: String(L.name || ''), lat: at.lat, lng: at.lng, late: !!isOverdue(r) });
+  });
+  const sig = JSON.stringify(list);
+  if (!force && sig === rwPinsSig) return;
+  rwPinsSig = sig;
+  rwTell({ type: 'ec-pickups', list });
+}
+setInterval(() => rwPickups(), 60000); // a job turning late (red) with nothing else changing
+/* Route Watcher shows the waiting pickups as numbered pins on its map (Justin, 2026-12-20). Tapping a pin's Open job
+   asks this app to open that job's card in the Queue. Only messages from our own Route Watcher frame count. */
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || typeof d !== 'object' || d.type !== 'ec-open-job' || typeof d.id !== 'string') return;
+  if (!rwFrame || e.source !== rwFrame.contentWindow) return;
+  if (!S.pending[d.id]) { toast('That job isn\u2019t waiting any more.', 'info'); return; }
+  switchTab('queue');
+  qOpen(d.id);
+});
 /* Make the Route Watcher frame (once per sign-in). Called on Map, and a few seconds after signing in (framesSoon) so it
    is already open, invisible, when Map is tapped: no "Opening Route Watcher..." or its own loading (Justin, 2026-12-20). */
 function rwLoad() {
@@ -4585,7 +4554,7 @@ function rwLoad() {
   rwFrame.id = 'rw-frame';
   rwFrame.title = 'Route Watcher';
   rwFrame.setAttribute('allow', 'geolocation; clipboard-write; fullscreen');
-  rwFrame.addEventListener('load', () => { msg.hidden = true; framesTheme(); });
+  rwFrame.addEventListener('load', () => { msg.hidden = true; framesTheme(); rwPickups(true); });
   // No page in 25 s (no signal, or the site refused to open inside the app): say so, with a way out
   const f = rwFrame;
   setTimeout(() => {
@@ -4602,20 +4571,14 @@ function rwReset() {
   const panel = $('#panel-rw');
   if (panel && !document.body.classList.contains('rw-up')) { panel.hidden = true; panel.classList.remove('rw-away'); }
 }
-/* Signed in: open Route Watcher and Route Planner in the background (only for the accounts that have them), a few
-   seconds after this app is up so they don't slow it down. Switching to Map or Build Routes then shows them straight
-   away, already signed in (same web address = same sign-in in a browser).
-   Each one opened costs a Google map load (its own map), even if it is never looked at, so only the ones in
-   FRAMES_EARLY open early; the others open the first time they are used, then stay open (Justin, 2026-12-20: keep
-   Google requests down). */
-const FRAMES_EARLY = { rw: true, rp: false };
+/* Signed in: open Route Watcher in the background a few seconds after this app is up, so it doesn't slow it down.
+   Switching to Map then shows it straight away, already signed in (same web address = same sign-in in a browser). */
 let framesTimer = 0;
 function framesSoon() {
   clearTimeout(framesTimer);
   framesTimer = setTimeout(() => {
     if (!S.user || $('#view-app').hidden) return;
-    if (FRAMES_EARLY.rw && rwOn()) rwLoad();
-    if (FRAMES_EARLY.rp && rpOn()) rpLoad('');
+    if (rwOn()) rwLoad();
   }, 3000);
 }
 // The top bar or the space for Route Watcher changed size (a turned phone, a resized window, an alert banner):
@@ -4623,281 +4586,12 @@ function framesSoon() {
 if (window.ResizeObserver) { try { const ro = new ResizeObserver(() => { if (rwFrame) rwPlace(); }); ro.observe(document.querySelector('.app-head')); ro.observe(document.getElementById('panel-rw')); } catch (e) { /* older phones: the resize event below */ } }
 addEventListener('resize', () => { if (rwFrame) { rwPlace(); requestAnimationFrame(rwPlace); } }); // also while away: it keeps its size there
 
-/* ---------------- Routes = Route Planner (Justin, 2026-12-20) ----------------
-   Route Watcher's Build Routes button (on Map) opens the real Route Planner inside this app (Today's Routes button was
-   removed, Justin 2026-12-20: it is on the map now), the same way Map opens Route Watcher: its
-   live page, untouched, so a driver's route is built or changed on its map exactly as in Route Planner (tap the
-   stops in order, the blue route and red return line, ETA, start time, its Save). It is on the same web address
-   as this app, so it is already signed in. Route Planner itself lets only justin@ec.com in and signs anyone else
-   out, which would sign them out of this app too, so the button is shown only to the accounts in RP_EMAILS.
-   Closed, it stays loaded (only made invisible, full size) so it opens again instantly with the work kept. */
-const RP_URL = 'https://app.eandccourier.ca/routeplanner/index.html';
-const RP_EMAILS = [MASTER_EMAIL];
-const rpOn = () => RP_EMAILS.includes(String((S.user && S.user.email) || '').trim().toLowerCase());
-let rpFrame = null, rpFor = '';
-const RP_ORIGIN = 'https://app.eandccourier.ca';
-const rpDriverOk = (d) => typeof d === 'string' && /^[a-z0-9,_-]{1,60}$/.test(d);
-/* driver: a Route Planner driver key (sign-in name, e.g. "kevyn") from Route Watcher's Build route button on the Map:
-   Route Planner opens on that driver (?driver= the first time, a message once it is open). */
-// Route Watcher lights its Build Routes button while Route Planner is open
-function rpTellRw(open) {
-  if (typeof rwFrame !== 'undefined' && rwFrame && rwFrame.contentWindow) { try { rwFrame.contentWindow.postMessage({ type: 'ec-rp-state', open: !!open }, 'https://app.eandccourier.ca'); } catch (e) { /* closed meanwhile */ } }
-}
-function rpOpen(driver) {
-  const panel = $('#panel-rp');
-  if (!panel || !rpOn()) return;
-  const pick = rpDriverOk(driver) ? driver : '';
-  panel.hidden = false;
-  panel.classList.remove('rp-away');
-  document.body.classList.add('rp-up');
-  rpTellRw(true);
-  rwPlace();
-  rpLoad(pick);
-}
-/* Make the Route Planner frame (once per sign-in), or tell the open one which driver. Also called a few seconds after
-   signing in (framesSoon) so it is ready, invisible, before Build Routes is tapped. A driver asked for while it is
-   still loading is sent once it has loaded. */
-let rpLoaded = false, rpPending = '';
-function rpLoad(pick) {
-  const panel = $('#panel-rp');
-  if (!panel || !rpOn()) return;
-  const who = String((S.user && S.user.uid) || '');
-  if (rpFrame && rpFor !== who) rpReset();
-  if (rpFrame) {
-    if (pick && !rpLoaded) rpPending = pick;
-    else if (pick) { try { rpFrame.contentWindow.postMessage({ type: 'ec-pick-driver', driver: pick }, RP_ORIGIN); } catch (e) { /* closed meanwhile */ } }
-    return;
-  }
-  if (panel.hidden) { panel.classList.add('rp-away'); panel.hidden = false; } // loading in the background
-  rpFor = who; rpLoaded = false; rpPending = '';
-  const msg = $('#rp-msg');
-  msg.hidden = false;
-  msg.innerHTML = '<span>Opening Route Planner\u2026</span>';
-  rpFrame = document.createElement('iframe');
-  rpFrame.id = 'rp-frame';
-  rpFrame.title = 'Route Planner';
-  rpFrame.setAttribute('allow', 'geolocation; clipboard-write; microphone; fullscreen');
-  rpFrame.addEventListener('load', () => {
-    msg.hidden = true;
-    rpLoaded = true;
-    framesTheme();
-    const d = rpPending; rpPending = '';
-    if (d && rpFrame) { try { rpFrame.contentWindow.postMessage({ type: 'ec-pick-driver', driver: d }, RP_ORIGIN); } catch (e) { /* closed meanwhile */ } }
-  });
-  const f = rpFrame;
-  setTimeout(() => {
-    if (rpFrame !== f || msg.hidden) return;
-    msg.innerHTML = `<span>Route Planner hasn\u2019t opened. Check the internet.</span><span class="btn-row"><button class="btn btn-secondary sm" type="button" data-act="rp-reload">Try again</button><a class="btn btn-secondary sm" href="${RP_URL}" target="_blank" rel="noopener">Open it on its own</a></span>`;
-  }, 25000);
-  rpFrame.src = pick ? `${RP_URL}?driver=${encodeURIComponent(pick)}` : RP_URL;
-  panel.insertBefore(rpFrame, msg);
-}
-function rpClose() {
-  const panel = $('#panel-rp');
-  document.body.classList.remove('rp-up');
-  rpTellRw(false);
-  if (!panel) return;
-  if (rpFrame) panel.classList.add('rp-away'); else panel.hidden = true;
-}
-function rpReset() {
-  if (rpFrame) rpFrame.remove();
-  rpFrame = null; rpFor = ''; rpLoaded = false; rpPending = '';
-  const panel = $('#panel-rp');
-  if (panel && !document.body.classList.contains('rp-up')) { panel.hidden = true; panel.classList.remove('rp-away'); }
-}
-
-// Route Watcher's Build route button (Map tab): open Route Planner over the map on that driver. Only from our own
-// Route Watcher frame.
-addEventListener('message', (e) => {
-  const d = e.data;
-  if (!d || typeof d !== 'object' || d.type !== 'ec-build-route') return;
-  if (!rwFrame || e.source !== rwFrame.contentWindow) return;
-  if (!rpOn()) { toast('Route Planner isn\u2019t turned on for this account yet.', 'error'); return; }
-  rpOpen(d.driver);
-});
-
-/* ---------------- Add to a driver's Route Helper list (Justin, 2026-12-20) ----------------
-   Puts ONE stop on a driver's Route Helper list: saved_routes/<driver>/stops/<new id>, with no number, so it shows
-   at the top of their list as a new stop. It never writes the route itself (order, numbers), so the night-before
-   route and the stops the driver added stay exactly as they are. From a job, the stop is the pickup (where the
-   driver goes); the delivery recipient rides along on it (deliver_to) for the waybill.
-   Drivers come from the Time Clock: whoever has a vehicle now (GPS or not), by nickname. Their Route Helper list
-   is under the first part of the sign-in email they use for both apps (sheldon@... -> sheldon).
-   For now only justin@ec.com sees it (RH_ADD_EMAILS); Justin said every dispatcher may add once it's tested. */
-const RH_ADD_EMAILS = [MASTER_EMAIL];
-const rhAddOn = () => RH_ADD_EMAILS.includes(String((S.user && S.user.email) || '').trim().toLowerCase());
-const RH = { drv: '', fromId: '' };
-// Route Helper's own key for a sign-in email (its ecUserKey of the part before @, lower case)
-const rhKey = (email) => String(email || '').split('@')[0].trim().toLowerCase().replace(/[.#$[\]/]/g, ',');
-/* Everyone in the Time Clock (timeclock/employees, readable by dispatchers), so a driver can be picked even
-   before they clock in (Justin, 2026-12-20). On the clock now (a van in timeclock/vehicle_claims) comes first, in
-   their van's RouteWatcher colour; the rest are greyed out but still pickable. Removed employees are left out. */
-function rhListenEmployees() {
-  if (RH.empsOn === S.sessionToken || !db) return; // once per sign-in (signing out stops every listener)
-  RH.empsOn = S.sessionToken;
-  listen(db.ref('timeclock/employees'), (snap) => { RH.emps = snap.val() || {}; RH.empsOk = true; rhRefresh(); }, () => { RH.empsOk = false; RH.empsOn = 0; rhRefresh(); });
-}
-const rhFirst = (n) => String(n || '').trim().split(/\s+/)[0];
-const rhCap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-function rhDrivers() {
-  const out = {};
-  const now = Date.now();
-  Object.entries(sp.claims || {}).forEach(([id, c]) => {
-    if (!c || typeof c !== 'object' || !c.email) return;
-    if (typeof c.at === 'number' && now - c.at > CLAIM_MAX_MS) return;
-    const key = rhKey(c.email);
-    if (!key || out[key]) return;
-    const gps = sp.vans[id];
-    out[key] = { key, on: true, label: rhCap(String(c.nickname || rhFirst(c.name) || key)), full: String(c.name || ''), van: String(c.vehicleName || (gps && gps.name) || ''), color: rhColor(gps && gps.color) };
-  });
-  const off = [];
-  Object.values(RH.emps || {}).forEach((e) => {
-    if (!e || typeof e !== 'object' || !e.email || e.removed === true || e.active === false) return;
-    const key = rhKey(e.email);
-    if (!key || out[key]) return;
-    out[key] = { key, on: false, label: rhCap(rhFirst(e.name) || key), full: String(e.name || ''), van: '', color: '' };
-    off.push(out[key]);
-  });
-  // Two people with the same first name: add the first letter of the last name to the ones not on the clock
-  const seen = {};
-  Object.values(out).forEach((x) => { const k = x.label.toLowerCase(); seen[k] = (seen[k] || 0) + 1; });
-  off.forEach((d) => {
-    if (seen[d.label.toLowerCase()] < 2) return;
-    const last = String(d.full).trim().split(/\s+/).slice(1).pop();
-    if (last) d.label += ` ${last.charAt(0).toUpperCase()}.`;
-  });
-  return Object.values(out).sort((x, y) => (y.on - x.on) || x.label.localeCompare(y.label));
-}
-// The van's colour in RouteWatcher (its Settings); vans with no GPS have none
-const rhColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c || '').trim()) ? String(c).trim() : '');
-function rhDriverChips() {
-  const list = rhDrivers();
-  if (!list.length) return `<p class="rh-note">${sp.claimsOk === false && RH.empsOk === false ? 'The Time Clock list can\u2019t be read on this account.' : RH.empsOk ? 'Nobody is in the Time Clock.' : 'Loading the Time Clock\u2026'}</p>`;
-  return list.map((d) => `<button class="rh-drv${d.on ? (d.color ? '' : ' nogps') : ' off'}" type="button" data-act="rh-drv" data-key="${esc(d.key)}" aria-pressed="${RH.drv === d.key}"${d.color ? ` style="--c:${esc(d.color)}"` : ''} title="${esc(d.full || d.label)}${d.on ? '' : ' (not clocked in)'}"><span class="rh-ab" aria-hidden="true">${esc(d.label.charAt(0))}</span><span class="rh-nm"><b>${esc(d.label)}</b><small>${esc(d.on ? d.van || 'On the clock' : 'Not clocked in')}</small></span><span class="rh-tick" aria-hidden="true">\u2713</span></button>`).join('');
-}
-/* Every driver fits on the screen with no scrolling: the tiles get smaller (more across, then no van line) until the
-   whole sheet fits, starting big each time it opens. */
-function rhFit() {
-  const box = $('#rh-drivers');
-  const body = $('#sheet-body');
-  if (!box || !body) return;
-  for (let d = 0; d <= 4; d++) {
-    box.dataset.d = d;
-    if (body.scrollHeight <= body.clientHeight + 1) break;
-  }
-}
-function rhRefresh() {
-  const box = $('#rh-drivers');
-  if (!box) return;
-  box.innerHTML = rhDriverChips();
-  rhFit();
-}
-function rhPickDriver(key) {
-  RH.drv = RH.drv === key ? '' : key;
-  const box = $('#rh-drivers');
-  if (box) box.innerHTML = rhDriverChips();
-  const d = rhDrivers().find((x) => x.key === RH.drv);
-  const b = $('#rh-go');
-  if (b) b.textContent = d ? `Add to ${d.label}\u2019s list` : 'Add to their list';
-}
-function rhJob(id) { return id ? S.pending[id] || S.done[id] || (RH.given && RH.given.id === id ? RH.given.r : null) : null; }
-function rhOpen(fromId, given) {
-  if (!rhAddOn()) return;
-  rhListenEmployees();
-  if (given) RH.given = { id: fromId, r: given };
-  const r = rhJob(fromId);
-  RH.fromId = r ? fromId : '';
-  RH.drv = '';
-  const P = (r && r.pickup) || {};
-  const D = (r && r.delivery) || {};
-  const c = P.name ? S.lookup[lookupKey(P.name)] : null;
-  const city = P.city || (c && c.city) || '';
-  const names = Object.keys(S.lookup || {}).sort().slice(0, 3000).map((n) => `<option value="${esc(n)}"></option>`).join('');
-  const to = [D.name, D.address].filter(Boolean).join(', ');
-  openSheet(r ? `Send #${r.ref_no} to Route Helper` : 'Add a stop to a driver\u2019s list', `<form class="rh-form" data-form="rh-add" autocomplete="off">
-    <div class="field"><label class="rh-lbl">Pick the driver</label><div class="rh-drivers" id="rh-drivers" role="group" aria-label="Driver">${rhDriverChips()}</div></div>
-    <div class="field"><label for="rh-name">${r ? 'Pickup contact' : 'Customer'}</label><input id="rh-name" list="rh-names" value="${esc(P.name || '')}" enterkeyhint="next"></div>
-    <datalist id="rh-names">${names}</datalist>
-    <div class="rh-where"><div class="field"><label for="rh-addr">Address</label><input id="rh-addr" value="${esc(P.address || '')}" enterkeyhint="next"></div>
-    <div class="field"><label for="rh-city">City</label><input id="rh-city" value="${esc(city)}" enterkeyhint="done"></div></div>
-    ${r ? '' : '<div class="seg" role="radiogroup" aria-label="Stop type"><label><input type="radio" name="rh-type" value="pickup" checked><span>Pickup</span></label><label><input type="radio" name="rh-type" value="delivery"><span>Delivery</span></label></div>'}
-    <p class="rh-note">${r ? `A pickup at the top of their Route Helper list, with no number.${to ? ` The recipient (${esc(to)}) goes with it for the waybill.` : ''}` : 'It goes at the top of their Route Helper list, with no number.'} Nothing else on their list changes.</p>
-    <button class="btn btn-primary block" type="submit" id="rh-go">Add to their list</button>
-  </form>`, () => {
-    requestAnimationFrame(rhFit);
-    const nm = $('#rh-name');
-    if (nm) nm.addEventListener('input', () => {
-      const k = S.lookup[lookupKey(nm.value)];
-      if (!k) return;
-      if (k.address) $('#rh-addr').value = k.address;
-      if (k.city) $('#rh-city').value = k.city;
-    });
-  });
-}
-async function rhSubmit(f) {
-  const d = rhDrivers().find((x) => x.key === RH.drv);
-  if (!d) { toast('Pick a driver first.', 'error'); return; }
-  const name = $('#rh-name').value.trim(), address = $('#rh-addr').value.trim(), city = $('#rh-city').value.trim();
-  if (!name || !address) { toast('Fill in the name and address.', 'error'); return; }
-  if (!db || !/^[^.#$[\]/]+$/.test(d.key)) { toast('That driver\u2019s list can\u2019t be found.', 'error'); return; }
-  const r = rhJob(RH.fromId);
-  const typeIn = f.querySelector('input[name=rh-type]:checked');
-  const type = r ? 'pickup' : (typeIn && typeIn.value === 'delivery' ? 'delivery' : 'pickup');
-  const btn = $('#rh-go');
-  if (btn) btn.disabled = true;
-  try {
-    // Only this driver's stops (never the route above them): one stop added, nothing else written
-    const stops = db.ref(`developer/route_planner/saved_routes/${d.key}/stops`);
-    // Same rule as Route Helper: the same customer can't be on the list twice while not done yet.
-    // With no answer in 8 s (weak signal) the stop is added anyway.
-    const cur = await Promise.race([stops.once('value').then((sn) => sn.val() || {}), new Promise((res) => setTimeout(() => res(null), 8000))]);
-    const want = name.toLowerCase();
-    if (cur && Object.values(cur).some((x) => x && x.status === 'pending_pickup' && String(x.name || '').trim().toLowerCase() === want)) {
-      toast(`${name} is already on ${d.label}\u2019s list.`, 'error', 6000);
-      return;
-    }
-    const stop = {
-      name, pickup_location: address, city, status: 'pending_pickup', timestamp: Date.now(), created_by: 'Dispatch',
-      box_qty: 0, piece_qty: 0, envelope_qty: 0, skid_qty: 0, weight_lbs: 0, other_details: '', type,
-      from_dispatch: { by: String(S.user.email || ''), at: TS }
-    };
-    const P = (r && r.pickup) || {};
-    if (r) {
-      stop.from_dispatch.request = RH.fromId;
-      if (r.ref_no != null) stop.from_dispatch.ref_no = r.ref_no;
-      // Who it's going to, for the waybill (the driver doesn't drive there with this stop)
-      const D = r.delivery || {};
-      if (D.name || D.address) {
-        stop.deliver_to = { name: String(D.name || ''), address: String(D.address || ''), city: String(D.city || '') };
-        const du = legUnit(D);
-        if (du) stop.deliver_to.unit = clampText(du, 60);
-      }
-    }
-    // A known map spot for this exact address: the job's own, else the saved customer's
-    const c = S.lookup[lookupKey(name)];
-    const same = (x) => !!x && oneLine(x.address || '') === oneLine(address);
-    if (r && same(P) && P.lat != null) { stop.lat = P.lat; stop.lng = P.lng; }
-    else if (same(c) && typeof c.lat === 'number' && typeof c.lng === 'number') { stop.lat = c.lat; stop.lng = c.lng; }
-    const u = r && same(P) ? legUnit(P) : (same(c) && c.unit ? oneLine(c.unit) : '');
-    if (u) stop.other_details = clampText(u, 200);
-    const ref = stops.push();
-    await ref.set(stop);
-    closeSheet();
-    toast(`Added ${name} to ${d.label}\u2019s Route Helper list`, 'ok', 4000);
-  } catch (err) {
-    toast(`Couldn\u2019t add it: ${friendlyError(err)}`, 'error', 9000);
-  } finally {
-    if (btn && btn.isConnected) btn.disabled = false;
-  }
-}
-
 function switchTab(tab) {
   S.tab = tab;
   $$('.tab[data-tab], #set-btn').forEach((b) => { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const rw = tab === 'map' && rwOn();
   ['queue', 'scheduled', 'done', 'map', 'today', 'settings'].forEach((t) => { $('#panel-' + t).hidden = t !== tab || (t === 'map' && rw); });
   rwSet(rw);
-  rpClose(); // Routes sits over Today: any tab button closes it
   if (tab === 'map' && !rw) mtStart(); else mtStop();
   $('#qbar').hidden = false;
   if (tab === 'settings') renderSettings();
@@ -7186,7 +6880,6 @@ function ndUpdate(force) {
   ndMode = mode;
   $('#nd-main').innerHTML = ndLater()
     ? `<button class="btn btn-primary nd-big" type="button" data-act="nd-save">${icon('calendar', 'sm')}${ND.date ? `Schedule for ${esc(fmtDay(ND.date))}` : 'Pick a day'}</button>`
-    : rhAddOn() ? ndEmojiButtons()
     : `<span class="nd-pair"><button class="btn btn-secondary nd-big" type="button" data-act="nd-group">${icon('users', 'sm')}Group Chat</button><button class="btn btn-primary nd-big" type="button" data-act="nd-pick-driver"><span class="em" aria-hidden="true">💬</span>Send to driver</button></span>`;
 }
 /* One leg: a grey line for an address that's known, the address boxes when one is needed
@@ -7971,6 +7664,33 @@ const MAP_STYLE = [
   { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#ffe48a' }] },
   { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#ffffff' }] }
 ];
+/* Send to driver's map looks like Route Watcher's (Justin, 2026-12-24): Route Watcher's "Auto" map style, which follows
+   this app's Light or dark. Light = Google's standard map, dark = Route Watcher's own "midnight" map (its mapStyles). */
+const RW_MAP_DARK = [
+  { elementType: 'geometry', stylers: [{ color: '#12141d' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#8a91a5' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#0b0c12' }] },
+  { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#2a2e3d' }] },
+  { featureType: 'administrative.locality', elementType: 'labels.text.fill', stylers: [{ color: '#c9ccd6' }] },
+  { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#11131b' }] },
+  { featureType: 'landscape.man_made', elementType: 'geometry', stylers: [{ color: '#151823' }] },
+  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#171a24' }] },
+  { featureType: 'poi', elementType: 'labels.text.fill', stylers: [{ color: '#6d7488' }] },
+  { featureType: 'poi', elementType: 'labels.icon', stylers: [{ saturation: -100 }, { lightness: -35 }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#132019' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#232735' }] },
+  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#171a24' }] },
+  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#9aa1b4' }] },
+  { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#2b3040' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#4a3f1c' }] },
+  { featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{ color: '#2a2412' }] },
+  { featureType: 'road.highway', elementType: 'labels.text.fill', stylers: [{ color: '#e6c566' }] },
+  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#1c1f2b' }] },
+  { featureType: 'transit.station', elementType: 'labels.text.fill', stylers: [{ color: '#7d8499' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0b1522' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#3d5a78' }] }
+];
+const appDark = () => !!(S.settings && S.settings.theme === 'dark');
 let spMapWait = 0;
 function spMapReady() {
   clearTimeout(spMapWait);
@@ -7989,7 +7709,7 @@ function spMapReady() {
 }
 function spStyleMap() {
   const type = MAP_TYPES.some(([v]) => v === S.settings.mapType) ? S.settings.mapType : 'roadmap';
-  sp.map.setOptions({ mapTypeId: type, styles: type === 'roadmap' ? MAP_STYLE : null });
+  sp.map.setOptions({ mapTypeId: type, styles: type === 'roadmap' && appDark() ? RW_MAP_DARK : null, backgroundColor: appDark() ? '#12141d' : '#e5e3df' });
   // Live traffic, if it's on in Settings
   if (S.settings.mapTraffic && !sp.traffic) sp.traffic = new google.maps.TrafficLayer();
   if (sp.traffic) sp.traffic.setMap(S.settings.mapTraffic ? sp.map : null);
@@ -8035,9 +7755,9 @@ const headingOf = (h) => (h === null || h === undefined || h === '' || !isFinite
 // Route Watcher's van marker: the name in a pill, under it a little van seen from above, turned the way it
 // drives. A ring around a van that is online, a blue P on a parked one, km/h under a moving one.
 // v.rank 1 (closest to the pickup on the Send map) gets a green name pill.
-function rwVanSvg(c) {
+function rwVanSvg(c, dark) {
   return `<ellipse cx="1" cy="2" rx="10" ry="17.5" fill="#000" fill-opacity=".35"/><rect x="-9.5" y="-17" width="19" height="34" rx="4.5" fill="${c}" stroke="#fff" stroke-width="1.6"/>`
-    + `<path d="M-7.5 -9.5 Q0 -12 7.5 -9.5 L6.5 -13.6 Q0 -15.2 -6.5 -13.6 Z" fill="#1f2937" fill-opacity=".9"/><rect x="-7" y="-7.2" width="14" height="21.8" rx="2" fill="#fff" fill-opacity=".22"/>`
+    + `<path d="M-7.5 -9.5 Q0 -12 7.5 -9.5 L6.5 -13.6 Q0 -15.2 -6.5 -13.6 Z" fill="${dark ? '#0b0d14' : '#1f2937'}" fill-opacity=".9"/><rect x="-7" y="-7.2" width="14" height="21.8" rx="2" fill="#fff" fill-opacity=".22"/>`
     + `<path d="M-6 -2.5 H6 M-6 2.5 H6 M-6 7.5 H6" stroke="#000" stroke-opacity=".22" stroke-width="1"/><rect x="-12.2" y="-10.5" width="2.8" height="4" rx="1" fill="${c}" stroke="#fff" stroke-width="1"/><rect x="9.4" y="-10.5" width="2.8" height="4" rx="1" fill="${c}" stroke="#fff" stroke-width="1"/>`
     + `<rect x="-7.6" y="-16.6" width="3.6" height="1.6" rx=".8" fill="#fff6c2"/><rect x="4" y="-16.6" width="3.6" height="1.6" rx=".8" fill="#fff6c2"/><rect x="-7.6" y="15.2" width="3" height="1.4" rx=".7" fill="#ff4d4d"/><rect x="4.6" y="15.2" width="3" height="1.4" rx=".7" fill="#ff4d4d"/>`;
 }
@@ -8076,11 +7796,13 @@ function vanIcon(v) {
   const ring = use === 'online' ? `<circle cx="${cx}" cy="${cy}" r="14.5" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-opacity=".65" stroke-width="1.6"/>` : '';
   const park = use === 'parked' ? `<g transform="translate(${cx + 8} ${cy - 9})"><rect x="-5" y="-5" width="10" height="10" rx="3" fill="#3b82f6" stroke="#fff" stroke-width="1"/><text x="0" y="2.7" text-anchor="middle" fill="#fff" font-family="Archivo,Arial,sans-serif" font-size="7.5" font-weight="800">P</text></g>` : '';
   const fast = speed && v.speed >= 100;
-  const tag = speed ? `<g transform="translate(${cx} ${cy + 22})"><rect x="${-speedW / 2}" y="-7" width="${speedW}" height="14" rx="7" fill="${fast ? '#dc2626' : '#111827'}"/><text x="0" y="3.4" text-anchor="middle" fill="#fff" font-family="Archivo,Arial,sans-serif" font-size="9.5" font-weight="800">${speed}</text></g>` : '';
+  // Colours as Route Watcher draws them (light or dark, like this app); the closest van's name stays green
+  const dark = appDark(), font = 'Inter,Segoe UI,Arial,sans-serif';
+  const tag = speed ? `<g transform="translate(${cx} ${cy + 22})"><rect x="${-speedW / 2}" y="-7" width="${speedW}" height="14" rx="7" fill="${fast ? '#dc2626' : dark ? '#fff' : '#111827'}"/><text x="0" y="3.4" text-anchor="middle" fill="${fast || !dark ? '#fff' : '#0b0d14'}" font-family="${font}" font-size="9.5" font-weight="800">${speed}</text></g>` : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${ring}`
-    + `<rect x="1" y="1" width="${w - 2}" height="16" rx="8" fill="${green ? '#16a34a' : '#fff'}" stroke="${green ? '#fff' : c}" stroke-width="1.5"/>`
-    + `<text x="${cx}" y="12.6" text-anchor="middle" font-family="Archivo,Arial,sans-serif" font-size="10.5" font-weight="800" fill="${green ? '#fff' : v.nick ? '#111' : '#666'}">${esc(v.label)}</text>`
-    + `<g transform="translate(${cx} ${cy}) rotate(${v.heading == null ? 0 : v.heading}) scale(.65)">${rwVanSvg(c)}</g>${park}${tag}</svg>`;
+    + `<rect x="1" y="1" width="${w - 2}" height="16" rx="8" fill="${green ? '#16a34a' : dark ? 'rgba(12,13,20,0.88)' : '#fff'}" stroke="${green ? '#fff' : c}" stroke-width="1.5"/>`
+    + `<text x="${cx}" y="12.6" text-anchor="middle" font-family="${font}" font-size="10.5" font-weight="bold" fill="${green || dark ? '#fff' : '#111827'}">${esc(v.label)}</text>`
+    + `<g transform="translate(${cx} ${cy}) rotate(${v.heading == null ? 0 : v.heading}) scale(.65)">${rwVanSvg(c, dark)}</g>${park}${tag}</svg>`;
   return { url: svgUrl(svg), scaledSize: new google.maps.Size(w, h), anchor: new google.maps.Point(cx, cy - (v.dy || 0)) };
 }
 /* A waiting pickup on the map: a real map pin (yellow, red when it's late) with a label above it,
@@ -8126,7 +7848,7 @@ function spMarkers(list) {
   list.forEach((v) => {
     live.add(v.id);
     v.use = vanUse(v.id); v.speed = vanSpeed(v.id); v.dy = dy[v.id] || 0;
-    const key = `${v.label}|${v.rank || 0}|${v.nick ? 1 : 0}|${v.color}|${v.heading}|${v.use}|${v.speed}|${v.dy}`;
+    const key = `${v.label}|${v.rank || 0}|${v.nick ? 1 : 0}|${v.color}|${v.heading}|${v.use}|${v.speed}|${v.dy}|${appDark() ? 1 : 0}`;
     let m = sp.markers[v.id];
     if (!m) {
       m = new google.maps.Marker({ map: sp.map, position: v.pos, optimized: false });
@@ -8336,37 +8058,6 @@ async function ndSendDriver(did) {
       if (again) markRequestDispatched(job.id, again, d.name, ' Don\u2019t send the text in Messages.');
     } } : sendAgain(() => { if (job && S.pending[job.id]) sendToDriver(job.id, did); }));
   } finally { done(); }
-}
-// New dispatch with Route Helper on: 👥 Group Chat, 💬 Send to driver, 🚐 Route Helper, like a queue card (Justin, 2026-12-20)
-function ndEmojiButtons() {
-  const b = (cls, act, em, label) => `<button class="btn ${cls} nd-big" type="button" data-act="${act}" aria-label="${label}" title="${label}"><span class="em" aria-hidden="true">${em}</span></button>`;
-  return `<span class="nd-pair nd-three emo-row">${b('btn-secondary', 'nd-group', '👥', 'Group Chat')}${b('btn-primary', 'nd-pick-driver', '💬', 'Send to driver')}${b('btn-secondary', 'nd-rh', '🚐', 'Send to Route Helper')}</span>`;
-}
-/* 🚐 on New dispatch: the job is saved to the queue (as Save to queue does), then its Route Helper sheet opens,
-   the same as tapping 🚐 on that card in the queue. With no internet it stays saved on this phone only. */
-async function ndRouteHelper(btn) {
-  if (ndSaving) return;
-  if (!db || !S.user || S.fromCache) { toast('Still connecting. Try again in a moment.', 'info'); return; }
-  const r = ndValid();
-  if (!r) return;
-  ndSaving = true;
-  btn.disabled = true;
-  const e = outboxAdd({ k: 'new', key: db.ref('requests').push().key, r, status: 'new', to: null, text: ndEdited() ? ND.text.trim() : null, uid: S.user.uid, email: S.user.email || null });
-  const kept = () => { clearDraft(); closeSheet(); toast('No internet. The job is saved on this phone and goes into the queue when the internet is back. Send it to Route Helper from there.', 'info', 9000); };
-  try {
-    if (!online) { kept(); return; }
-    const job = await Promise.race([commitNew(e), new Promise((ok) => setTimeout(() => ok('late'), 8000))]);
-    if (job === 'late' || !job) { kept(); return; }
-    clearDraft();
-    let full = S.pending[job.id] || null;
-    if (!full) { try { full = (await db.ref(`requests/${job.id}`).once('value')).val(); } catch (err) { full = null; } }
-    toast(`#${job.ref_no} saved to the queue.`, 'ok', 4000);
-    if (full) rhOpen(job.id, Object.assign({}, full, { id: job.id })); else closeSheet();
-  } catch (err) {
-    outboxDrop(obKey(e));
-    toast(`Couldn’t save it: ${deniedMsg(err)}`, 'error', 12000);
-    if (btn.isConnected) btn.disabled = false;
-  } finally { ndSaving = false; }
 }
 // Save to queue, or schedule it for a later day
 let ndSaving = false;
@@ -8798,7 +8489,6 @@ document.addEventListener('submit', async (e) => {
   const f = e.target.closest('form[data-form]');
   if (!f) return;
   e.preventDefault();
-  if (f.dataset.form === 'rh-add') { await rhSubmit(f); return; }
   const ins = $$('input', f);
   if (f.dataset.form === 'add-driver') {
     const name = ins[0].value.trim();
@@ -9303,13 +8993,12 @@ function applyTheme() {
   const t = S.settings && S.settings.theme === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.theme = t;
   framesTheme();
+  if (sp.map) { spStyleMap(); spMarkers(spList()); } // Send to driver's map follows too
 }
-// Route Watcher (Map) and Route Planner inside this app take the same look (they only listen to this app)
+// Route Watcher (Map) inside this app takes the same look (it only listens to this app)
 function framesTheme() {
   const theme = S.settings && S.settings.theme === 'dark' ? 'dark' : 'light';
-  [typeof rwFrame !== 'undefined' && rwFrame, typeof rpFrame !== 'undefined' && rpFrame].forEach((f) => {
-    if (f && f.contentWindow) { try { f.contentWindow.postMessage({ type: 'ec-theme', theme }, 'https://app.eandccourier.ca'); } catch (e) { /* closed meanwhile */ } }
-  });
+  rwTell({ type: 'ec-theme', theme });
 }
 function testAlert() {
   unlockAudio();
@@ -9351,11 +9040,6 @@ document.addEventListener('click', async (e) => {
     }
     case 'signout': signOut(); break;
     case 'rw-reload': rwReset(); rwSet(S.tab === 'map' && rwOn()); break;
-    case 'rp-open': rpOpen(); break;
-    case 'rp-close': rpClose(); break;
-    case 'rp-reload': rpReset(); rpOpen(); break;
-    case 'rh-add': rhOpen(id || ''); break;
-    case 'rh-drv': rhPickDriver(el.dataset.key); break;
     case 'mp-clear': if (S.mainPhone && S.mainPhone.dev) setMainPhoneFor(S.mainPhone.dev, false); break;
     case 'signout-ask': if (await confirmSheet('Sign out?', 'New requests won\u2019t alert on this phone while you\u2019re signed out.', 'Sign out', true)) signOut(); break;
     case 'recheck': handleUser(auth.currentUser); break;
@@ -9507,7 +9191,6 @@ document.addEventListener('click', async (e) => {
     case 'nd-del-item': ND.items.splice(+el.dataset.i, 1); ndRenderItems(); ndUpdate(); break;
     case 'nd-group': ndX = ''; ndSendGroup(); break;
     case 'nd-pick-driver': ndPickDriver(); break;
-    case 'nd-rh': ndRouteHelper(el); break;
     case 'nd-pop-close': closePop(); break;
     case 'sp-full': spFull(!$('.sp-card').classList.contains('mapfull')); break;
     case 'sp-fvan': spShowDriver(el.dataset.driver, el.dataset.van); break;
