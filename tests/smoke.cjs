@@ -216,7 +216,9 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await page.waitForSelector('#sheet:not([hidden]) [data-detail]');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.getElementById('sheet').hidden);
-    // Map: the waiting count; Google Maps is blocked in the test, so it says the map couldn't load
+    // Map: the old Map page, which only phone apps built before build 391 still get (everyone else gets Route Watcher):
+    // the waiting count; Google Maps is blocked in the test, so it says the map couldn't load
+    await page.evaluate(() => { window.rwOldApp = () => true; });
     await page.click('.tabbar [data-tab=map]');
     await page.waitForSelector('#panel-map:not([hidden])');
     await page.waitForFunction(() => /couldn.t load/.test(document.getElementById('mt-msg').textContent));
@@ -822,7 +824,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     // Days closed: a weekday is closed with a reason; a holiday can be opened; both go back to normal
     {
       await page.waitForSelector('#cal-box');
-      for (let i = 0; i < 14 && !(await page.evaluate(() => calMonth.getMonth() === 11)); i++) await page.click('[data-act=cal-move][data-n="1"]');
+      // a December with open weekdays still ahead (from Christmas Eve on, next year's)
+      for (let i = 0; i < 26 && !(await page.evaluate(() => calMonth.getMonth() === 11 && `${calMonth.getFullYear()}-12-23` > todayStr())); i++) await page.click('[data-act=cal-move][data-n="1"]');
       const yr = await page.evaluate(() => calMonth.getFullYear());
       const xmas = `${yr}-12-25`;
       assert.match(await page.getAttribute(`.cal-day[data-day="${xmas}"]`, 'class'), /closed/, 'Christmas is closed already');
@@ -1966,232 +1969,40 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
-    // Route Planner does NOT open early by itself (a Google map load each time; FRAMES_EARLY). Once open in the background
-    // (rpLoad, as the early load would), Build Routes shows it straight away and tells it the driver; the big ✕ closes it
-    {
-      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
-      const pg = pm.page;
-      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RW<script>window.build=(d)=>parent.postMessage({type:"ec-build-route",driver:d},"*")<\/script></body>' }));
-      let rpUrls = [];
-      await pg.route(/app\.eandccourier\.ca\/routeplanner\//, (r) => { rpUrls.push(r.request().url()); r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RP<script>window.got=[];addEventListener("message",e=>got.push(e.data))<\/script></body>' }); });
-      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
-      await pg.waitForSelector('#panel-rw.rw-away #rw-frame', { state: 'attached', timeout: 8000 });
-      await pg.waitForTimeout(500);
-      assert.strictEqual(await pg.locator('#rp-frame').count(), 0, 'Route Planner waits until it is used');
-      await pg.evaluate(() => rpLoad(''));
-      await pg.waitForSelector('#panel-rp.rp-away #rp-frame', { state: 'attached' });
-      assert.strictEqual(await pg.getAttribute('#rp-frame', 'src'), 'https://app.eandccourier.ca/routeplanner/index.html');
-      assert.strictEqual(await pg.evaluate(() => document.body.classList.contains('rp-up')), false, 'not shown');
-      await pg.waitForFunction(() => document.getElementById('rp-msg').hidden);
-      await pg.click('.tabbar [data-tab=map]');
-      await pg.waitForSelector('#rw-msg[hidden]', { state: 'attached' });
-      await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('kevyn'));
-      await pg.waitForSelector('#panel-rp:not(.rp-away)');
-      assert.ok(await pg.evaluate(() => document.getElementById('rp-msg').hidden), 'no "Opening Route Planner" message');
-      await pg.waitForTimeout(200);
-      // Route Planner gets this app's Light or dark when it loads, then the driver
-      assert.deepStrictEqual(await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got), [{ type: 'ec-theme', theme: 'light' }, { type: 'ec-pick-driver', driver: 'kevyn' }]);
-      assert.strictEqual(rpUrls.length, 1, 'not loaded again');
-      const x = await pg.evaluate(() => { const b = document.querySelector('.rp-x').getBoundingClientRect(); return { w: b.width, h: b.height, t: document.querySelector('.rp-x').textContent.trim() }; });
-      assert.ok(x.w >= 44 && x.h >= 44 && x.t === '\u2715', `a big ✕: ${JSON.stringify(x)}`);
-      await pg.click('.rp-x');
-      await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
-      assert.ok(await pg.evaluate(() => !document.getElementById('panel-rw').classList.contains('rw-away')), '✕ goes back to the map');
-      assert.deepStrictEqual(pm.errors, []);
-      await pg.close();
-    }
-    // Route Watcher's Build route button (Map): Route Planner opens over the map on that driver (?driver= the first time,
-    // a message once open). Only messages from our own Route Watcher frame count.
-    {
-      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
-      const pg = pm.page;
-      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RW<script>window.build=(d)=>parent.postMessage({type:"ec-build-route",driver:d},"*")<\/script></body>' }));
-      let rpUrls = [];
-      await pg.route(/app\.eandccourier\.ca\/routeplanner\//, (r) => { rpUrls.push(r.request().url()); r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RP<script>window.got=[];addEventListener("message",e=>got.push(e.data))<\/script></body>' }); });
-      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
-      await pg.click('.tabbar [data-tab=map]');
-      await pg.waitForSelector('#rw-msg[hidden]', { state: 'attached' });
-      // Another page can't open it
-      await pg.evaluate(() => window.postMessage({ type: 'ec-build-route', driver: 'matt' }, '*'));
-      await pg.waitForTimeout(300);
-      assert.strictEqual(await pg.locator('#rp-frame').count(), 0, 'a message from elsewhere is ignored');
-      await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('kevyn'));
-      await pg.waitForSelector('#panel-rp:not([hidden]) #rp-frame');
-      assert.strictEqual(await pg.getAttribute('#rp-frame', 'src'), 'https://app.eandccourier.ca/routeplanner/index.html?driver=kevyn');
-      assert.ok(await pg.evaluate(() => { const a = document.getElementById('rp-frame').getBoundingClientRect(), b = document.getElementById('rw-frame').getBoundingClientRect(); return a.width > 0 && a.top >= b.top; }), 'over the map');
-      await pg.waitForSelector('#rp-msg[hidden]', { state: 'attached' });
-      await pg.click('[data-act=rp-close]');
-      await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
-      assert.ok(await pg.evaluate(() => !document.getElementById('panel-rw').hidden && !document.getElementById('panel-rw').classList.contains('rw-away')), 'closing goes back to the map');
-      await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('matt'));
-      await pg.waitForSelector('#panel-rp:not(.rp-away)');
-      await pg.waitForTimeout(200);
-      const got = await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got);
-      assert.deepStrictEqual(got.filter((m) => m.type !== 'ec-theme'), [{ type: 'ec-pick-driver', driver: 'matt' }], 'already open: told which driver');
-      assert.deepStrictEqual(got.filter((m) => m.type === 'ec-theme'), [{ type: 'ec-theme', theme: 'light' }], 'and this app\'s Light or dark, once, when it loaded');
-      assert.strictEqual(rpUrls.length, 1, 'not loaded again');
-      // A bad driver name is not passed on
-      await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.build('x/../y'));
-      await pg.waitForTimeout(200);
-      assert.strictEqual((await pg.frameLocator('#rp-frame').locator('body').evaluate(() => window.got)).filter((m) => m.type !== 'ec-theme').length, 1);
-      // Any tab button closes it
-      await pg.click('.tabbar [data-tab=done]');
-      await pg.waitForSelector('#panel-rp.rp-away', { state: 'attached' });
-      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.getElementById('panel-rp')).visibility), 'hidden');
-      assert.strictEqual(await pg.evaluate(() => document.body.classList.contains('rp-up')), false);
-      assert.deepStrictEqual(pm.errors, []);
-      await pg.close();
-    }
-    // Add to a driver's Route Helper list (justin@ec.com): drivers from the Time Clock by nickname, ONE stop written
-    // under saved_routes/<driver>/stops (the pickup, with the delivery recipient for the waybill), the route itself untouched
-    {
-      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
-      const pg = pm.page;
-      await pg.waitForSelector('#view-app:not([hidden]) .qrow');
-      await pg.evaluate(() => {
-        window.__fakeDb.put('timeclock/vehicle_claims', {
-          g1: { ek: 'sheldon,b@ec,com', email: 'Sheldon.B@ec.com', name: 'Sheldon Brown', nickname: 'Shel', vehicleName: 'Van 3', at: Date.now() - 3600000 },
-          van_7: { ek: 'matt@ec,com', email: 'matt@ec.com', name: 'Matt Jones', vehicleName: 'Van 7', at: Date.now() - 600000 },
-          old: { ek: 'gone@ec,com', email: 'gone@ec.com', name: 'Gone Guy', vehicleName: 'Van 9', at: Date.now() - 20 * 3600000 }
-        });
-        window.__fakeDb.put('timeclock/employees', {
-          'sheldon,b@ec.com': { email: 'Sheldon.B@ec.com', name: 'Sheldon Brown', active: true },
-          'matt@ec,com': { email: 'matt@ec.com', name: 'Matt Jones', active: true },
-          'gone@ec,com': { email: 'gone@ec.com', name: 'Gone Guy', active: true },
-          'amy@ec,com': { email: 'amy@ec.com', name: 'Amy Lee', active: true },
-          'amyk@ec,com': { email: 'amyk@ec.com', name: 'Amy King', active: true },
-          'left@ec,com': { email: 'left@ec.com', name: 'Left Already', removed: true }
-        });
-        window.__fakeDb.put('developer/dispatch_dashboard/drivers/g1', { name: 'Van 3', color: '#ef4444' });
-        window.__fakeDb.put('developer/route_planner/saved_routes/matt', { label: 'Matt', order: ['s1'], assignedIndices: { s1: 1 }, isFinalized: true, stops: { s1: { name: 'Lake Clinic', pickup_location: '5 Lake Rd', city: 'Brandon', status: 'pending_pickup', timestamp: 1 } } });
-      });
-      // Route Helper is the third button on the job card (after Group Chat and Send to driver), not in the ⋯ menu
-      await pg.evaluate(() => jobMenu('r1'));
-      await pg.waitForSelector('#sheet-body .menu-list');
-      assert.strictEqual(await pg.locator('#sheet-body [data-act=rh-add]').count(), 0, 'not in the menu any more');
-      await pg.evaluate(() => closeSheet());
-      await pg.waitForFunction(() => !sheetOpen);
-      await pg.click('#queue-list .qrow[data-id=r1]');
-      await pg.waitForSelector('#queue-list .job.full[data-id=r1]');
-      const card = pg.locator('#queue-list .job.full[data-id=r1] .job-actions');
-      assert.deepStrictEqual(await card.locator('button').evaluateAll((b) => b.map((x) => x.dataset.act)), ['dispatch', 'pick-driver', 'rh-add'], 'Group Chat, Send to driver, Route Helper');
-      const rows = await card.locator('button').evaluateAll((b) => b.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.right)]; }));
-      assert.ok(rows.every((r) => r[0] === rows[0][0]), 'all three on one row');
-      assert.ok(rows[2][1] <= (await pg.evaluate(() => innerWidth)), 'Route Helper fits on the screen');
-      assert.deepStrictEqual(await card.locator('button').evaluateAll((b) => b.map((x) => x.textContent.trim() + ' ' + x.getAttribute('aria-label'))), ['\u{1F465} Group Chat', '\u{1F4AC} Send to driver', '\u{1F690} Send to Route Helper'], 'emojis instead of words, the words stay as labels');
-      await shot(pg, 'rh-card');
-      await card.locator('[data-act=rh-add]').click();
-      await pg.waitForSelector('#sheet-body form[data-form=rh-add]');
-      await pg.waitForSelector('#rh-drivers [data-key=amy]');
-      assert.deepStrictEqual(await pg.$$eval('#rh-drivers [data-act=rh-drv] .rh-nm', (b) => b.map((x) => x.innerText.replace(/\s+/g, ' '))),
-        ['Matt Van 7', 'Shel Van 3', 'Amy K. Not clocked in', 'Amy L. Not clocked in', 'Gone Not clocked in'],
-        'on the clock first, by nickname (else first name), then everyone else in the Time Clock; a claim older than 16 hours counts as not clocked in; removed people are left out');
-      assert.deepStrictEqual(await pg.$$eval('#rh-drivers .rh-drv.off', (b) => b.map((x) => x.dataset.key)), ['amyk', 'amy', 'gone'], 'not clocked in: greyed out');
-      assert.ok(await pg.$eval('#rh-drivers [data-key=amy]', (b) => +getComputedStyle(b).opacity < 0.8), 'dimmer');
-      assert.strictEqual(await pg.evaluate(() => { const b = document.getElementById('sheet-body'); return b.scrollHeight <= b.clientHeight + 1; }), true, 'everything fits with no scrolling');
-      assert.strictEqual(await pg.$eval('#rh-drivers [data-key="sheldon,b"]', (b) => b.style.getPropertyValue('--c')), '#ef4444', 'Shel in his van colour from RouteWatcher');
-      assert.ok(await pg.$eval('#rh-drivers [data-key=matt]', (b) => b.classList.contains('nogps')), 'a van with no GPS stays grey');
-      // A driver not clocked in can still be picked (checked further down); 30 people still fit with no scrolling
-      await pg.evaluate(() => { const e = {}; for (let i = 0; i < 30; i++) e[`p${i}@ec,com`] = { email: `p${i}@ec.com`, name: `Person${String(i).padStart(2, '0')} Test`, active: true }; Object.assign(e, window.__fakeDb.get('timeclock/employees')); window.__fakeDb.put('timeclock/employees', e); });
-      await pg.waitForSelector('#rh-drivers [data-key=p29]');
-      await pg.waitForTimeout(100);
-      assert.strictEqual(await pg.evaluate(() => { const b = document.getElementById('sheet-body'); return b.scrollHeight <= b.clientHeight + 1; }), true, '35 drivers fit with no scrolling');
-      assert.ok(+(await pg.$eval('#rh-drivers', (b) => b.dataset.d)) > 0, 'by making the tiles smaller');
-      await shot(pg, 'rh-many');
-      await pg.click('#rh-drivers [data-key=p29]');
-      assert.strictEqual(await pg.$eval('#rh-drivers [data-key=p29]', (b) => b.getAttribute('aria-pressed')), 'true', 'someone not clocked in can be picked');
-      await pg.click('#rh-drivers [data-key=p29]');
-      await pg.evaluate(() => { const e = window.__fakeDb.get('timeclock/employees'); for (let i = 0; i < 30; i++) delete e[`p${i}@ec,com`]; window.__fakeDb.put('timeclock/employees', e); });
-      await pg.waitForFunction(() => !document.querySelector('#rh-drivers [data-key=p29]'));
-      assert.ok((await pg.$eval('#rh-drivers [data-key=matt]', (b) => b.getBoundingClientRect().height)) >= 60, 'big enough to tap');
-      assert.strictEqual(await pg.inputValue('#rh-name'), 'Acme Supply', 'the pickup contact');
-      assert.strictEqual(await pg.inputValue('#rh-addr'), '12 Main St');
-      assert.strictEqual(await pg.inputValue('#rh-city'), 'Brandon', 'city from the saved customer');
-      assert.match(await pg.textContent('#sheet-body form'), /Smith Co, 40 Park Ave/, 'says the recipient is saved with it');
-      assert.strictEqual(await pg.locator('#sheet-body input[name=rh-type]').count(), 0, 'from a job it is always a pickup');
-      await shot(pg, 'rh-add');
-      await pg.click('#sheet-body button[type=submit]');
-      await pg.waitForSelector('.toast:has-text("Pick a driver first")');
-      await pg.click('#rh-drivers [data-key=matt]');
-      assert.strictEqual(await pg.textContent('#rh-go'), 'Add to Matt\u2019s list');
-      await pg.click('#rh-go');
-      await pg.waitForFunction(() => Object.keys(window.__fakeDb.get('developer/route_planner/saved_routes/matt/stops') || {}).length === 2);
-      const route = await pg.evaluate(() => window.__fakeDb.get('developer/route_planner/saved_routes/matt'));
-      assert.deepStrictEqual(Object.values(route.order), ['s1'], 'the order is untouched: the new stop has no number');
-      assert.deepStrictEqual(route.assignedIndices, { s1: 1 });
-      assert.strictEqual(route.isFinalized, true);
-      const added = Object.entries(route.stops).find(([k]) => k !== 's1')[1];
-      assert.strictEqual(added.name, 'Acme Supply');
-      assert.strictEqual(added.pickup_location, '12 Main St');
-      assert.strictEqual(added.city, 'Brandon');
-      assert.strictEqual(added.status, 'pending_pickup');
-      assert.strictEqual(added.type, 'pickup');
-      assert.deepStrictEqual(added.deliver_to, { name: 'Smith Co', address: '40 Park Ave', city: '' }, 'the recipient rides along for the waybill');
-      assert.strictEqual(added.from_dispatch.by, 'justin@ec.com');
-      assert.strictEqual(added.from_dispatch.request, 'r1');
-      assert.strictEqual(added.from_dispatch.ref_no, 1201);
-      await pg.waitForFunction(() => !sheetOpen);
-      // The same customer again while not done: refused, like Route Helper does
-      await pg.evaluate(() => rhOpen('r1'));
-      await pg.waitForSelector('#rh-drivers [data-key=matt]');
-      await pg.click('#rh-drivers [data-key=matt]');
-      await pg.click('#rh-go');
-      await pg.waitForSelector('.toast:has-text("Acme Supply is already on Matt")');
-      assert.strictEqual(Object.keys(await pg.evaluate(() => window.__fakeDb.get('developer/route_planner/saved_routes/matt/stops'))).length, 2);
-      await pg.evaluate(() => closeSheet());
-      // The form with no job (any customer); a dot in the email becomes a comma, as Route Helper keys it
-      await pg.evaluate(() => rhOpen(''));
-      await pg.waitForSelector('#sheet-body form[data-form=rh-add] input[name=rh-type]');
-      await pg.click('#rh-drivers [data-key="sheldon,b"]');
-      await pg.fill('#rh-name', 'Acme Supply');
-      await pg.dispatchEvent('#rh-name', 'input');
-      assert.strictEqual(await pg.inputValue('#rh-addr'), '12 Main St', 'a saved customer fills in the address');
-      await pg.check('#sheet-body input[name=rh-type][value=delivery]');
-      await pg.click('#rh-go');
-      await pg.waitForFunction(() => Object.keys(window.__fakeDb.get('developer/route_planner/saved_routes/sheldon,b/stops') || {}).length === 1);
-      const sh = await pg.evaluate(() => window.__fakeDb.get('developer/route_planner/saved_routes/sheldon,b'));
-      assert.deepStrictEqual(Object.keys(sh), ['stops'], 'only the stop is written');
-      const st = Object.values(sh.stops)[0];
-      assert.strictEqual(st.type, 'delivery');
-      assert.strictEqual(st.deliver_to, undefined);
-      // New dispatch: the same three emoji buttons; 🚐 saves the job to the queue, then opens its Route Helper sheet
-      await pg.evaluate(() => closeSheet());
-      await pg.waitForFunction(() => !sheetOpen);
-      await pg.waitForTimeout(600);
-      await pg.evaluate(() => openNewDispatch());
-      await pg.waitForFunction(() => !!ND);
-      await pg.waitForSelector('#nd-main [data-act=nd-rh]');
-      assert.deepStrictEqual(await pg.evaluate(() => [...document.querySelectorAll('#nd-main .btn')].map((b) => b.dataset.act + ' ' + b.textContent.trim())), ['nd-group \u{1F465}', 'nd-pick-driver \u{1F4AC}', 'nd-rh \u{1F690}']);
-      await pg.evaluate(() => { const leg = (n, a) => ({ name: n, address: a, city: 'Brandon', lat: null, lng: null, ok: true, from: 'company' }); ND.pickup = leg('Lake Clinic', '5 Lake Rd'); ND.delivery = leg('Smith Co', '40 Park Ave'); ndUpdate(true); });
-      await pg.waitForTimeout(700);
-      await shot(pg, 'nd-emoji');
-      const before = Object.keys(await pg.evaluate(() => window.__fakeDb.get('requests'))).length;
-      await pg.click('#nd-main [data-act=nd-rh]');
-      await pg.waitForSelector('#sheet-body form[data-form=rh-add]');
-      const made = await pg.evaluate(() => Object.entries(window.__fakeDb.get('requests')).find(([, r]) => r.source === 'dispatcher' && r.pickup && r.pickup.name === 'Lake Clinic'));
-      assert.ok(made && made[1].status === 'new', 'saved to the queue first');
-      assert.strictEqual(Object.keys(await pg.evaluate(() => window.__fakeDb.get('requests'))).length, before + 1);
-      assert.strictEqual(await pg.inputValue('#rh-name'), 'Lake Clinic');
-      assert.strictEqual(await pg.inputValue('#rh-addr'), '5 Lake Rd');
-      assert.match(await pg.textContent('#sheet-title'), /^Send #\d+ to Route Helper$/);
-      await pg.click('#rh-drivers [data-key="sheldon,b"]');
-      await pg.click('#rh-go');
-      await pg.waitForFunction(() => Object.keys(window.__fakeDb.get('developer/route_planner/saved_routes/sheldon,b/stops') || {}).length === 2);
-      const nst = Object.values(await pg.evaluate(() => window.__fakeDb.get('developer/route_planner/saved_routes/sheldon,b/stops'))).find((x) => x.name === 'Lake Clinic');
-      assert.strictEqual(nst.from_dispatch.request, made[0]);
-      assert.deepStrictEqual(nst.deliver_to, { name: 'Smith Co', address: '40 Park Ave', city: 'Brandon' });
-      assert.deepStrictEqual(pm.errors, []);
-      await pg.close();
-    }
-    // Other dispatchers don't see it yet
+    // Everyone gets Route Watcher in Map now (Justin, 2026-12-24); Route Planner and the Route Helper button are gone.
+    // Map opening wakes Route Watcher up; the waiting pickups are sent to it; tapping a pin opens the job
     {
       const pm = await open(browser, base, { user: STAFF, data: DATA });
       const pg = pm.page;
+      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RW<script>window.got=[];addEventListener("message",(e)=>window.got.push(e.data));window.open1=(id)=>parent.postMessage({type:"ec-open-job",id},"*")</script></body>' }));
       await pg.waitForSelector('#view-app:not([hidden]) .qrow');
-      await pg.evaluate(() => jobMenu('r1'));
-      await pg.waitForSelector('#sheet-body .menu-list');
-      assert.strictEqual(await pg.locator('#sheet-body [data-act=rh-add]').count(), 0);
-      await pg.evaluate(() => closeSheet());
+      const spot = await pg.evaluate(() => { const id = queueList()[0][0]; window.__fakeDb.put(`requests/${id}/pickup/lat`, 49.86); window.__fakeDb.put(`requests/${id}/pickup/lng`, -99.96); return id; });
+      await pg.waitForFunction((x) => S.pending[x].pickup.lat === 49.86, spot);
+      await pg.click('.tabbar [data-tab=map]');
+      await pg.waitForSelector('#panel-rw:not([hidden]) #rw-frame');
+      assert.ok(await pg.evaluate(() => document.getElementById('panel-map').hidden), 'the old Map page stays hidden');
+      await pg.waitForSelector('#rw-msg[hidden]', { state: 'attached' });
+      await pg.click('.tabbar [data-tab=done]');
+      await pg.click('.tabbar [data-tab=map]');
+      await pg.waitForTimeout(300);
+      const got = await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.got);
+      assert.ok(got.some((m) => m.type === 'ec-wake'), 'Map wakes Route Watcher up');
+      const pins = got.filter((m) => m.type === 'ec-pickups').pop();
+      assert.ok(pins && Array.isArray(pins.list), 'the waiting pickups are sent');
+      const want = await pg.evaluate(() => queueList().filter(([, r]) => r.pickup && r.pickup.lat != null).map(([id]) => id).sort());
+      assert.deepStrictEqual(pins.list.map((p) => p.id).sort(), want, 'every waiting job with a map spot');
+      assert.ok(pins.list.some((p) => p.id === spot && p.lat === 49.86 && p.lng === -99.96 && typeof p.no === 'string' && p.no.length > 0), 'its number and map spot');
+      // Another page can't open a job; Route Watcher's pin can
+      const id = await pg.evaluate(() => queueList()[0][0]);
+      await pg.evaluate((x) => window.postMessage({ type: 'ec-open-job', id: x }, '*'), id);
+      await pg.waitForTimeout(300);
+      assert.strictEqual(await pg.evaluate(() => S.tab), 'map', 'a message from elsewhere is ignored');
+      await pg.frameLocator('#rw-frame').locator('body').evaluate((b, x) => window.open1(x), id);
+      await pg.waitForFunction(() => S.tab === 'queue');
+      // No Route Helper button on job cards or New dispatch: Group Chat and Send to driver in words again
+      assert.strictEqual(await pg.locator('[data-act=rh-add], [data-act=nd-rh], .emo-row').count(), 0, 'no Route Helper button');
+      assert.strictEqual(await pg.locator('#panel-rp, #rp-frame').count(), 0, 'no Route Planner');
+      assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
     console.log('dispatch smoke test passed');
