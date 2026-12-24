@@ -1401,11 +1401,18 @@ body:not(.voice-on) [data-nd] input:not([type=number]):not([data-nd-unit]):focus
 .tab::before{inset:5px 3px;z-index:-1;border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong),0 6px 16px -8px rgba(20,18,10,.45);transform:scale(.92)}
 :root:not([data-theme=light]) .tab::before{background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 6px 16px -8px rgba(0,0,0,.8)}
 .tab[data-tab][aria-current=page]::before,body.msgs-up #msg-btn::before,body.nd-up .tab-new::before{opacity:1;transform:none}
-.tab[data-tab][aria-current=page] .ti,body.msgs-up #msg-btn .ti{background:none!important;box-shadow:none!important;animation:none!important;transform:translateY(1px)}
-.tab[data-tab][aria-current=page],body.msgs-up #msg-btn,body.nd-up .tab-new{color:var(--ink);font-weight:900}
+.tab[data-tab][aria-current=page] .ti,body.msgs-up #msg-btn .ti{background:none!important;box-shadow:none!important;animation:none!important;transform:none}
+.tab[data-tab][aria-current=page],body.msgs-up #msg-btn,body.nd-up .tab-new{color:var(--ink)}
 .tab[data-tab][aria-current=page] .i,body.msgs-up #msg-btn .i{stroke-width:2.6}
 body.layer-up .tab[data-tab][aria-current=page]::before{opacity:0}
 @media (prefers-reduced-motion:reduce){.tab::before{transition:none}}
+/* Phones: the lit tile was tighter than "Messages" and sat on the bottom edge (Justin, 2026-12-24, computers were fine):
+   Messages gets a wider column, the tile reaches nearer the edges, and the icon box is a little shorter so the word sits up */
+@media (max-width:719px){
+  .tabbar-in{grid-template-columns:minmax(0,1.3fr) minmax(0,.95fr) minmax(0,.95fr) minmax(0,1fr) minmax(0,1.1fr)}
+  .tab::before{inset:3px 2px;border-radius:13px}
+  .tab .ti{height:26px}
+}
 .tab-new .ti{background:linear-gradient(160deg,var(--yellow-hi),var(--yellow) 55%,var(--yellow-lo))}
 /* Sheets: a little more depth */
 [data-theme=light] .sheet,[data-theme=light] .sp-card{box-shadow:0 -12px 40px -12px rgba(20,18,10,.45)}
