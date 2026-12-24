@@ -1974,7 +1974,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     {
       const pm = await open(browser, base, { user: STAFF, data: DATA });
       const pg = pm.page;
-      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RW<script>window.got=[];addEventListener("message",(e)=>window.got.push(e.data));window.open1=(id)=>parent.postMessage({type:"ec-open-job",id},"*")</script></body>' }));
+      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>RW<script>window.got=[];addEventListener("message",(e)=>window.got.push(e.data));window.open1=(id)=>parent.postMessage({type:"ec-open-job",id},"*");window.colours=(d)=>parent.postMessage({type:"ec-map-colours",dark:d},"*")</script></body>' }));
       await pg.waitForSelector('#view-app:not([hidden]) .qrow');
       const spot = await pg.evaluate(() => { const id = queueList()[0][0]; window.__fakeDb.put(`requests/${id}/pickup/lat`, 49.86); window.__fakeDb.put(`requests/${id}/pickup/lng`, -99.96); return id; });
       await pg.waitForFunction((x) => S.pending[x].pickup.lat === 49.86, spot);
@@ -1999,6 +1999,26 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.strictEqual(await pg.evaluate(() => S.tab), 'map', 'a message from elsewhere is ignored');
       await pg.frameLocator('#rw-frame').locator('body').evaluate((b, x) => window.open1(x), id);
       await pg.waitForFunction(() => S.tab === 'queue');
+      // Route Watcher's dark map colours are kept for the Send to driver map (only from the Route Watcher frame)
+      await pg.evaluate(() => window.postMessage({ type: 'ec-map-colours', dark: [{ elementType: 'geometry', stylers: [{ color: '#badbad' }] }] }, '*'));
+      await pg.waitForTimeout(200);
+      assert.strictEqual(await pg.evaluate(() => localStorage.getItem('ecd_rw_map_dark')), null, 'colours from elsewhere are ignored');
+      await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.colours([{ elementType: 'geometry', stylers: [{ color: '#12141d' }] }]));
+      await pg.waitForFunction(() => Array.isArray(rwMapDark) && rwMapDark[0].stylers[0].color === '#12141d');
+      assert.match(await pg.evaluate(() => localStorage.getItem('ecd_rw_map_dark')), /#12141d/, 'kept on this device');
+      // Settings: grouped, with chips to jump; Settings > Map tab opens Route Watcher's own Settings at that tab
+      await pg.click('#set-btn');
+      await pg.waitForSelector('#settings-body .set-group');
+      assert.deepStrictEqual(await pg.$$eval('#settings-body .set-chip', (bs) => bs.map((b) => b.textContent.trim())), ['This computer', 'Dispatching', 'Business'], 'the groups (no Owner group for desirae)');
+      for (const [g, card] of [['me', '#ts-card'], ['me', '#theme-card'], ['work', '#pt-card'], ['work', '#rwset-card'], ['biz', '#cal-box']]) {
+        assert.ok(await pg.evaluate(([gg, c]) => !!document.querySelector(`#sg-${gg} ${c}`), [g, card]), `${card} is under ${g}`);
+      }
+      await pg.click('[data-act=set-jump][data-g=biz]');
+      await pg.waitForFunction(() => Math.abs(document.getElementById('sg-biz').getBoundingClientRect().top - (document.querySelector('.set-nav').getBoundingClientRect().bottom)) < 80);
+      await pg.click('#rwset-card [data-act=rw-settings][data-rwtab=past]');
+      await pg.waitForFunction(() => S.tab === 'map');
+      await pg.waitForTimeout(300);
+      assert.ok((await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.got)).some((m) => m && m.type === 'ec-open-settings' && m.tab === 'past'), 'asks Route Watcher to open Past routes');
       // No Route Helper button on job cards or New dispatch: Group Chat and Send to driver in words again
       assert.strictEqual(await pg.locator('[data-act=rh-add], [data-act=nd-rh], .emo-row').count(), 0, 'no Route Helper button');
       assert.strictEqual(await pg.locator('#panel-rp, #rp-frame').count(), 0, 'no Route Planner');
