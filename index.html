@@ -647,9 +647,20 @@ mark.hit{background:#ffe14d;color:#000;border-radius:3px;padding:0 1px;box-shado
 .cal-early{display:flex;gap:8px;align-items:flex-end;margin-top:8px}.cal-early .field{flex:0 0 120px;margin:0}.cal-early .btn{flex:1}
 /* Settings: cards stack in columns with no gaps under the short ones (Justin, 2026-12-20: no dead space), each with a clear border */
 #settings-body{display:block}
-#settings-body>.card{display:block;margin:0 0 10px;break-inside:avoid;border:1.5px solid var(--line-strong);box-shadow:0 4px 14px -10px rgba(20,18,10,.35)}
-#settings-body>.card>h2{margin:-10px -12px 8px;padding:9px 12px;border-bottom:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0;background:var(--surface-2)}
-@media (min-width:760px){#settings-body{columns:2;column-gap:12px}}
+/* the groups: a coloured heading with a line under it, then that group's cards in columns */
+.set-nav{position:sticky;top:var(--head-h,0px);z-index:3;display:flex;gap:6px;flex-wrap:wrap;margin:0 -2px 12px;padding:6px 2px;background:var(--bg)}
+.set-chip{border:1.5px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+.set-chip:active{transform:scale(.97)}
+.set-chip.on{background:var(--yellow,#FFD100);border-color:var(--yellow,#FFD100);color:#000}
+.set-group{margin:0 0 18px;scroll-margin-top:calc(var(--head-h,0px) + 52px)}
+.set-group-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:0 0 6px;border-bottom:3px solid var(--yellow,#FFD100)}
+.set-group-head h2{font-size:18px;font-weight:800;letter-spacing:0;text-transform:none;margin:0}
+.set-group-head p{font-size:12.5px;color:var(--ink-2);margin:0}
+.set-cards{display:block}
+.set-rw-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.set-rw-btns .btn{padding-left:6px;padding-right:6px}
+.set-cards>.card{display:block;margin:0 0 10px;break-inside:avoid;border:1.5px solid var(--line-strong);box-shadow:0 4px 14px -10px rgba(20,18,10,.35)}
+.set-cards>.card>h2{margin:-10px -12px 8px;padding:9px 12px;border-bottom:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0;background:var(--surface-2)}
+@media (min-width:760px){.set-cards{columns:2;column-gap:12px}}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:10px 12px;box-shadow:var(--sh-2)}
 .card>h2{display:flex;align-items:center;gap:8px;font-size:15px;font-stretch:100%;text-transform:none;letter-spacing:0;margin-bottom:6px}
 .card>h2 .i{width:22px;height:22px;padding:4px;border-radius:var(--r-xs);background:var(--yellow);color:#000;stroke-width:2.4}
@@ -2503,7 +2514,7 @@ function themeSettings() {
   const t = S.settings.theme === 'dark' ? 'dark' : 'light';
   return `<section class="card" id="theme-card">
       <h2>${icon('eye')}Light or dark</h2>
-      <p class="card-note">For the whole app, the Map and Route Planner too. Just this ${CAP ? 'phone' : 'computer'}.</p>
+      <p class="card-note">For the whole app, the Map too. Just this ${CAP ? 'phone' : 'computer'}.</p>
       <div class="seg" role="radiogroup" aria-label="Light or dark">${[['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<label><input type="radio" name="theme" value="${v}"${t === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
     </section>`;
 }
@@ -4504,6 +4515,24 @@ function rwSet(show) {
   rwLoad();
   rwTell({ type: 'ec-wake' }); // asleep after 5 minutes with no touch inside it: awake (fresh vans) the moment Map opens
 }
+/* Settings > Map tab: Route Watcher's own settings (map look, van colours, past routes) open from Dispatch's Settings, so
+   there is one Settings (Justin, 2026-12-24); Route Watcher hides its gear inside this app. Opens Map, then asks Route
+   Watcher; if its page is still opening, it asks once the page has loaded (Route Watcher waits for its sign-in itself). */
+let rwSetWant = '';
+function rwSettingsCard() {
+  if (!rwOn()) return '';
+  return `<section class="card" id="rwset-card">
+      <h2>${icon('pin')}Map tab</h2>
+      <p class="card-note">The Map tab\u2019s own settings. Van icons and map style are just for you. Van colours and past routes are shared.</p>
+      <div class="set-rw-btns">${[['view', 'Map & icons'], ['vehicles', 'Vans & GPS'], ['past', 'Past routes']].map(([t, l]) => `<button class="btn btn-secondary" type="button" data-act="rw-settings" data-rwtab="${t}">${l}</button>`).join('')}</div>
+    </section>`;
+}
+function rwOpenSettings(tab) {
+  const t = ['view', 'vehicles', 'past'].includes(tab) ? tab : 'view';
+  switchTab('map');
+  const loaded = rwFrame && $('#rw-msg') && $('#rw-msg').hidden;
+  if (loaded) rwTell({ type: 'ec-open-settings', tab: t }); else rwSetWant = t;
+}
 // A message to the Route Watcher page inside this app (nothing happens if it isn't open)
 function rwTell(msg) {
   if (!rwFrame || !rwFrame.contentWindow) return;
@@ -4529,6 +4558,17 @@ function rwPickups(force) {
 setInterval(() => rwPickups(), 60000); // a job turning late (red) with nothing else changing
 /* Route Watcher shows the waiting pickups as numbered pins on its map (Justin, 2026-12-20). Tapping a pin's Open job
    asks this app to open that job's card in the Queue. Only messages from our own Route Watcher frame count. */
+// Route Watcher's dark map colours (see rwMapDark): only from our own Route Watcher frame
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || typeof d !== 'object' || d.type !== 'ec-map-colours' || !Array.isArray(d.dark) || d.dark.length > 200) return;
+  if (!rwFrame || e.source !== rwFrame.contentWindow) return;
+  const txt = JSON.stringify(d.dark);
+  if (txt === JSON.stringify(rwMapDark)) return;
+  rwMapDark = d.dark;
+  try { localStorage.setItem('ecd_rw_map_dark', txt); } catch (er) { /* private mode: kept until the app closes */ }
+  if (sp.map) spStyleMap();
+});
 addEventListener('message', (e) => {
   const d = e.data;
   if (!d || typeof d !== 'object' || d.type !== 'ec-open-job' || typeof d.id !== 'string') return;
@@ -4554,7 +4594,10 @@ function rwLoad() {
   rwFrame.id = 'rw-frame';
   rwFrame.title = 'Route Watcher';
   rwFrame.setAttribute('allow', 'geolocation; clipboard-write; fullscreen');
-  rwFrame.addEventListener('load', () => { msg.hidden = true; framesTheme(); rwPickups(true); });
+  rwFrame.addEventListener('load', () => {
+    msg.hidden = true; framesTheme(); rwPickups(true);
+    if (rwSetWant) { rwTell({ type: 'ec-open-settings', tab: rwSetWant }); rwSetWant = ''; }
+  });
   // No page in 25 s (no signal, or the site refused to open inside the app): say so, with a way out
   const f = rwFrame;
   setTimeout(() => {
@@ -7665,31 +7708,11 @@ const MAP_STYLE = [
   { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#ffffff' }] }
 ];
 /* Send to driver's map looks like Route Watcher's (Justin, 2026-12-24): Route Watcher's "Auto" map style, which follows
-   this app's Light or dark. Light = Google's standard map, dark = Route Watcher's own "midnight" map (its mapStyles). */
-const RW_MAP_DARK = [
-  { elementType: 'geometry', stylers: [{ color: '#12141d' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#8a91a5' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#0b0c12' }] },
-  { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#2a2e3d' }] },
-  { featureType: 'administrative.locality', elementType: 'labels.text.fill', stylers: [{ color: '#c9ccd6' }] },
-  { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#11131b' }] },
-  { featureType: 'landscape.man_made', elementType: 'geometry', stylers: [{ color: '#151823' }] },
-  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#171a24' }] },
-  { featureType: 'poi', elementType: 'labels.text.fill', stylers: [{ color: '#6d7488' }] },
-  { featureType: 'poi', elementType: 'labels.icon', stylers: [{ saturation: -100 }, { lightness: -35 }] },
-  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#132019' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#232735' }] },
-  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#171a24' }] },
-  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#9aa1b4' }] },
-  { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#2b3040' }] },
-  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#4a3f1c' }] },
-  { featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{ color: '#2a2412' }] },
-  { featureType: 'road.highway', elementType: 'labels.text.fill', stylers: [{ color: '#e6c566' }] },
-  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#1c1f2b' }] },
-  { featureType: 'transit.station', elementType: 'labels.text.fill', stylers: [{ color: '#7d8499' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0b1522' }] },
-  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#3d5a78' }] }
-];
+   this app's Light or dark. Light = Google's standard map, dark = Route Watcher's own "midnight" map. There is only one
+   copy of those colours, in Route Watcher (its mapStyles): the Route Watcher page in the Map tab sends them here when it
+   opens and they are kept on this device, so a change there shows here too. Before Route Watcher has ever opened on this
+   device (or on a phone app too old for the Map tab) the dark map is Google's standard one. */
+let rwMapDark = (() => { try { const v = JSON.parse(localStorage.getItem('ecd_rw_map_dark') || 'null'); return Array.isArray(v) ? v : null; } catch (e) { return null; } })();
 const appDark = () => !!(S.settings && S.settings.theme === 'dark');
 let spMapWait = 0;
 function spMapReady() {
@@ -7709,7 +7732,7 @@ function spMapReady() {
 }
 function spStyleMap() {
   const type = MAP_TYPES.some(([v]) => v === S.settings.mapType) ? S.settings.mapType : 'roadmap';
-  sp.map.setOptions({ mapTypeId: type, styles: type === 'roadmap' && appDark() ? RW_MAP_DARK : null, backgroundColor: appDark() ? '#12141d' : '#e5e3df' });
+  sp.map.setOptions({ mapTypeId: type, styles: type === 'roadmap' && appDark() ? rwMapDark : null, backgroundColor: appDark() ? '#12141d' : '#e5e3df' });
   // Live traffic, if it's on in Settings
   if (S.settings.mapTraffic && !sp.traffic) sp.traffic = new google.maps.TrafficLayer();
   if (sp.traffic) sp.traffic.setMap(S.settings.mapTraffic ? sp.map : null);
@@ -8857,63 +8880,67 @@ function renderSettings() {
     blocked: 'Off. Turn on notifications in the phone’s Settings > Apps > E&C Dispatch.',
     error: 'Not working. Check the internet connection, then sign out and back in.'
   }[pushState];
-  const body = $('#settings-body');
-  body.innerHTML = `
-    ${isMaster() ? devicesSettings() + mainPhoneSettings() : ''}
-    ${textSizeSettings()}
-    ${themeSettings()}
-    ${installSettings()}
-    ${contactsSettings()}
-    ${(() => { try { return micSettings(); } catch (e) { return ''; } })()}
-    ${pieceTypesSettings()}
-    <section class="card">
-      <h2>${icon('plus')}New dispatch</h2>
-      <p class="card-note">How each new dispatch starts. You can still change it on each one.</p>
-      <div class="setting"><span class="grow">Payment</span><div class="seg set-seg" role="radiogroup" aria-label="Payment starts as">${[['prepaid', 'Prepaid'], ['collect', 'Collect']].map(([v, l]) => `<label><input type="radio" name="set-nd-pay" value="${v}" data-nd-def="payment"${ndDefaults().payment === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
-      <div class="setting"><span class="grow">Pieces</span><select class="set-select" data-nd-def="type" aria-label="Pieces start as">${pieceDefaultOptions()}</select></div>
-    </section>
-    ${remindersSettings()}
-    ${calendarSettings()}
-    ${deletionSettings()}
-    ${customersSettings()}
-    ${reportsSettings()}
-    <section class="card">
-      <h2>${icon('chat')}Quick replies<em>${quickList().length}</em></h2>
-      <p class="card-note">One-tap answers to customers, under Messages in a request\u2019s Details. They show in the customer\u2019s app. Shared with every dispatcher.</p>
-      <div class="quick-peek">${quickList().slice(0, 6).map((q) => `<span>${esc(q.text)}</span>`).join('')}${quickList().length > 6 ? `<span>+${quickList().length - 6} more</span>` : ''}</div>
-      <button class="btn btn-secondary block" type="button" data-act="edit-quick">${icon('edit', 'sm')}Edit quick replies</button>
-    </section>
+  /* Grouped so each kind of setting is easy to find (Justin, 2026-12-24): what is only for this phone or computer, how
+     dispatching works, the business's hours and records, and (justin@ec.com) every device. The chips at the top jump to a group. */
+  const groups = [
+    ['me', 'This ' + (CAP ? 'phone' : 'computer'), 'Only changes this ' + (CAP ? 'phone' : 'computer') + '.', [
+      textSizeSettings(), themeSettings(), `
     <section class="card">
       <h2>${icon('bell')}Alerts</h2>
       ${sw('sound', 'Alert sound', 'Turn the phone’s media volume up.')}
       ${notifSupported ? sw('notify', 'Phone notifications', 'Shows an alert while you’re in another app, as long as this page is still open.') : ''}
       <p class="reach ${reach.cls}" id="alert-reach">${esc(reach.text)}</p>
       <button class="btn btn-secondary block" type="button" data-act="test-alert">${icon('bell', 'sm')}Test the alert</button>
-    </section>
-    ${isMaster() ? '' : mainPhoneSettings()}
-    ${CAP ? `<section class="card">
+    </section>`,
+      CAP ? `
+<section class="card">
       <h2>${icon('sound')}When the app is closed</h2>
       <p class="card-note">${esc(pushInfo)} If alerts arrive late, set the app’s battery use to Unrestricted in Settings > Apps > E&C Dispatch > Battery.</p>
       ${AlertSound ? `<div class="snd-now"><span>Alert sound:</span><b id="snd-name">${esc(sndName())}</b></div>
       <button class="btn btn-secondary block" type="button" data-act="pick-sound" style="margin-bottom:8px">${icon('bell', 'sm')}Choose the alert sound</button>`
     : '<p class="card-note">To pick your own alert sound, install the newest E&C Dispatch app.</p>'}
       <button class="btn btn-secondary block" type="button" data-act="test-push">${icon('send', 'sm')}Send a test alert to this phone</button>
-    </section>` : ''}
-    <section class="card">
-      <h2>${icon('pin')}Driver map</h2>
-      <p class="card-note">The map above the drivers when you Send to driver.</p>
-      <div class="seg" role="radiogroup" aria-label="Map type">
-        ${MAP_TYPES.map(([v, l]) => `<label><input type="radio" name="map-type" value="${v}"${st.mapType === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}
-      </div>
-      <div class="setting"><span class="grow">Live traffic<small>Shows traffic on the map. Free.</small></span><span class="switch"><input type="checkbox" data-map-traffic${st.mapTraffic ? ' checked' : ''} aria-label="Live traffic"><span></span></span></div>
-      <div class="setting range"><span class="grow">Zoom when you tap a vehicle<small>${esc(st.vanZoom)}%</small></span><input type="range" min="30" max="100" step="5" value="${esc(st.vanZoom)}" data-van-zoom aria-label="Zoom when you tap a vehicle"></div>
-    </section>
+    </section>` : '',
+      isMaster() ? '' : mainPhoneSettings(), installSettings(), `
     <section class="card">
       <h2>${icon('check')}Account</h2>
       <div class="kv"><span>Signed in as</span><span>${esc(S.user && S.user.email)}</span></div>
       <div class="kv"><span>App build</span><span>${esc(RUN.build || '?')}</span></div>
       <button class="btn btn-danger block" type="button" data-act="signout-ask">Sign out</button>
-    </section>`;
+    </section>`]],
+    ['work', 'Dispatching', 'Shared with every dispatcher, unless a card says otherwise.', [`
+    <section class="card">
+      <h2>${icon('plus')}New dispatch</h2>
+      <p class="card-note">How each new dispatch starts. You can still change it on each one.</p>
+      <div class="setting"><span class="grow">Payment</span><div class="seg set-seg" role="radiogroup" aria-label="Payment starts as">${[['prepaid', 'Prepaid'], ['collect', 'Collect']].map(([v, l]) => `<label><input type="radio" name="set-nd-pay" value="${v}" data-nd-def="payment"${ndDefaults().payment === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
+      <div class="setting"><span class="grow">Pieces</span><select class="set-select" data-nd-def="type" aria-label="Pieces start as">${pieceDefaultOptions()}</select></div>
+    </section>`, pieceTypesSettings(), contactsSettings(), `
+    <section class="card">
+      <h2>${icon('chat')}Quick replies<em>${quickList().length}</em></h2>
+      <p class="card-note">One-tap answers to customers, under Messages in a request\u2019s Details. They show in the customer\u2019s app. Shared with every dispatcher.</p>
+      <div class="quick-peek">${quickList().slice(0, 6).map((q) => `<span>${esc(q.text)}</span>`).join('')}${quickList().length > 6 ? `<span>+${quickList().length - 6} more</span>` : ''}</div>
+      <button class="btn btn-secondary block" type="button" data-act="edit-quick">${icon('edit', 'sm')}Edit quick replies</button>
+    </section>`, (() => { try { return micSettings(); } catch (e) { return ''; } })(), `
+    <section class="card">
+      <h2>${icon('pin')}Send to driver map</h2>
+      <p class="card-note">The small map above the drivers when you press Send to driver. Just this ${CAP ? 'phone' : 'computer'}.</p>
+      <div class="seg" role="radiogroup" aria-label="Map type">
+        ${MAP_TYPES.map(([v, l]) => `<label><input type="radio" name="map-type" value="${v}"${st.mapType === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}
+      </div>
+      <div class="setting"><span class="grow">Live traffic<small>Shows traffic on the map. Free.</small></span><span class="switch"><input type="checkbox" data-map-traffic${st.mapTraffic ? ' checked' : ''} aria-label="Live traffic"><span></span></span></div>
+      <div class="setting range"><span class="grow">Zoom when you tap a vehicle<small>${esc(st.vanZoom)}%</small></span><input type="range" min="30" max="100" step="5" value="${esc(st.vanZoom)}" data-van-zoom aria-label="Zoom when you tap a vehicle"></div>
+    </section>`, rwSettingsCard()]],
+    ['biz', 'Business', 'Hours, closed days, customers and reports. Shared with every dispatcher.', [
+      remindersSettings(), calendarSettings(), customersSettings(), reportsSettings(), deletionSettings()]],
+    ['own', 'Owner', 'Only justin@ec.com sees these.', isMaster() ? [devicesSettings(), mainPhoneSettings()] : []]
+  ].map(([id, title, note, cards]) => [id, title, note, cards.filter((c) => c && c.trim())]).filter((g) => g[3].length);
+  const body = $('#settings-body');
+  body.innerHTML = `
+    <nav class="set-nav" aria-label="Settings groups">${groups.map(([id, title]) => `<button type="button" class="set-chip" data-act="set-jump" data-g="${id}">${esc(title)}</button>`).join('')}</nav>
+    ${groups.map(([id, title, note, cards]) => `<section class="set-group" id="sg-${id}" data-g="${id}">
+      <header class="set-group-head"><h2>${esc(title)}</h2><p>${esc(note)}</p></header>
+      <div class="set-cards">${cards.join('')}</div>
+    </section>`).join('')}`;
   instWire();
   $$('input[name=ts-size]', body).forEach((x) => x.addEventListener('change', () => { if (x.checked) tsSet(+x.value); }));
   $$('input[name=theme]', body).forEach((x) => x.addEventListener('change', () => {
@@ -9102,6 +9129,8 @@ document.addEventListener('click', async (e) => {
     case 'co-menu-close': coMenuClose(); break;
     case 'msg-banner': { const a = msgAlert; msgAlert = null; renderMsgUi(); if (a) openMessages(a.cid, a.rid); else openMessages(); break; }
     case 'edit-quick': openSheet('Quick replies', quickEditor()); break;
+    case 'set-jump': { const g = $(`#sg-${el.dataset.g}`); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); $$('.set-chip').forEach((c) => c.classList.toggle('on', c === el)); break; }
+    case 'rw-settings': rwOpenSettings(el.dataset.rwtab); break;
     case 'cal-move': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + Number(el.dataset.n), 1); refreshCalendar(); break;
     case 'cal-day': openCalDay(el.dataset.day); break;
     case 'cal-open': setCalDay(el.dataset.day, { closed: false }); break;
