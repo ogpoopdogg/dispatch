@@ -1394,19 +1394,18 @@ body:not(.voice-on) [data-nd] input:not([type=number]):not([data-nd-unit]):focus
 .tab.has-jobs .ti{animation:tabGlow 1.3s ease-in-out infinite}
 @keyframes tabPop{0%{transform:scale(.8)}100%{transform:translateY(-1px) scale(1)}}
 /* The open bottom-bar button (Justin, 2026-12-24: the small ring wasn't enough, wanted a more professional highlight):
-   the whole button becomes a raised tile with a yellow bar along its top edge, the icon and word darker and bolder.
+   the whole button becomes a raised tile, the icon and word darker and bolder (no yellow bar on top: Justin, 2026-12-24).
    One look for every button (no colour fills: Justin, 2026-12-20). Messages and Dispatch get it while their sheet is open. */
 .tab{isolation:isolate}
-.tab::before,.tab::after{content:"";position:absolute;pointer-events:none;opacity:0;transition:opacity var(--t-fast) ease,transform var(--t) var(--spring)}
+.tab::before{content:"";position:absolute;pointer-events:none;opacity:0;transition:opacity var(--t-fast) ease,transform var(--t) var(--spring)}
 .tab::before{inset:5px 3px;z-index:-1;border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong),0 6px 16px -8px rgba(20,18,10,.45);transform:scale(.92)}
-.tab::after{top:5px;left:50%;width:34px;height:3px;margin-left:-17px;border-radius:0 0 3px 3px;background:var(--yellow,#FFD100);transform:scaleX(.3)}
 :root:not([data-theme=light]) .tab::before{background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 6px 16px -8px rgba(0,0,0,.8)}
-.tab[data-tab][aria-current=page]::before,.tab[data-tab][aria-current=page]::after,body.msgs-up #msg-btn::before,body.msgs-up #msg-btn::after,body.nd-up .tab-new::before,body.nd-up .tab-new::after{opacity:1;transform:none}
+.tab[data-tab][aria-current=page]::before,body.msgs-up #msg-btn::before,body.nd-up .tab-new::before{opacity:1;transform:none}
 .tab[data-tab][aria-current=page] .ti,body.msgs-up #msg-btn .ti{background:none!important;box-shadow:none!important;animation:none!important;transform:translateY(1px)}
 .tab[data-tab][aria-current=page],body.msgs-up #msg-btn,body.nd-up .tab-new{color:var(--ink);font-weight:900}
 .tab[data-tab][aria-current=page] .i,body.msgs-up #msg-btn .i{stroke-width:2.6}
-body.layer-up .tab[data-tab][aria-current=page]::before,body.layer-up .tab[data-tab][aria-current=page]::after{opacity:0}
-@media (prefers-reduced-motion:reduce){.tab::before,.tab::after{transition:none}}
+body.layer-up .tab[data-tab][aria-current=page]::before{opacity:0}
+@media (prefers-reduced-motion:reduce){.tab::before{transition:none}}
 .tab-new .ti{background:linear-gradient(160deg,var(--yellow-hi),var(--yellow) 55%,var(--yellow-lo))}
 /* Sheets: a little more depth */
 [data-theme=light] .sheet,[data-theme=light] .sp-card{box-shadow:0 -12px 40px -12px rgba(20,18,10,.45)}

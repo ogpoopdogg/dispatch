@@ -1194,8 +1194,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('[data-act=dr-go]');
       await pg.waitForFunction(() => /sent on/.test(document.getElementById('td-sub').textContent));
       assert.ok(await pg.evaluate(() => document.querySelector('#td-seg input[value=range]').checked), 'the picked days show as the chosen tab');
-      // The open tab gets the one highlight every tab shares: a raised tile with a yellow top bar (Justin, 2026-12-24), and its icon keeps its own purple
-      await pg.waitForFunction(() => { const t = document.querySelector('.tabbar [data-tab=today]'); return getComputedStyle(t, '::before').opacity === '1' && getComputedStyle(t, '::after').backgroundColor === 'rgb(255, 209, 0)' && getComputedStyle(t.querySelector('.i')).color === 'rgb(124, 58, 237)'; }, null, { timeout: 3000 }).catch(() => assert.fail('Today gets the shared highlight, icon stays purple'));
+      // The open tab gets the one highlight every tab shares: a raised tile, no yellow bar (Justin, 2026-12-24), and its icon keeps its own purple
+      await pg.waitForFunction(() => { const t = document.querySelector('.tabbar [data-tab=today]'); return getComputedStyle(t, '::before').opacity === '1' && getComputedStyle(t, '::after').content === 'none' && getComputedStyle(t.querySelector('.i')).color === 'rgb(124, 58, 237)'; }, null, { timeout: 3000 }).catch(() => assert.fail('Today gets the shared highlight, icon stays purple'));
       assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.querySelector('.tabbar [data-tab=done]'), '::before').opacity), '0', 'the other tabs are not lit');
       await pg.waitForTimeout(400);
       await shot(pg, 'tabbar-today');
