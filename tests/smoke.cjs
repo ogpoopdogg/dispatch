@@ -1194,8 +1194,11 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('[data-act=dr-go]');
       await pg.waitForFunction(() => /sent on/.test(document.getElementById('td-sub').textContent));
       assert.ok(await pg.evaluate(() => document.querySelector('#td-seg input[value=range]').checked), 'the picked days show as the chosen tab');
-      // The open tab gets the one simple highlight every tab shares (Justin, 2026-12-20), and its icon keeps its own purple
-      await pg.waitForFunction(() => getComputedStyle(document.querySelector('.tabbar [data-tab=today] .ti')).backgroundColor === 'rgba(255, 209, 0, 0.3)' && getComputedStyle(document.querySelector('.tabbar [data-tab=today] .i')).color === 'rgb(124, 58, 237)', null, { timeout: 3000 }).catch(() => assert.fail('Today gets the shared highlight, icon stays purple'));
+      // The open tab gets the one highlight every tab shares: a raised tile, no yellow bar (Justin, 2026-12-24), and its icon keeps its own purple
+      await pg.waitForFunction(() => { const t = document.querySelector('.tabbar [data-tab=today]'); return getComputedStyle(t, '::before').opacity === '1' && getComputedStyle(t, '::after').content === 'none' && getComputedStyle(t.querySelector('.i')).color === 'rgb(124, 58, 237)'; }, null, { timeout: 3000 }).catch(() => assert.fail('Today gets the shared highlight, icon stays purple'));
+      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.querySelector('.tabbar [data-tab=done]'), '::before').opacity), '0', 'the other tabs are not lit');
+      await pg.waitForTimeout(400);
+      await shot(pg, 'tabbar-today');
       await pg.click('#td-seg input[value=today]');
       await pg.click('.tabbar [data-tab=done]');
       // Reading what was said
@@ -2009,8 +2012,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       // Settings: grouped, with chips to jump; Settings > Map tab opens Route Watcher's own Settings at that tab
       await pg.click('#set-btn');
       await pg.waitForSelector('#settings-body .set-group');
-      assert.deepStrictEqual(await pg.$$eval('#settings-body .set-chip', (bs) => bs.map((b) => b.textContent.trim())), ['This computer', 'Dispatching', 'Business'], 'the groups (no Owner group for desirae)');
-      for (const [g, card] of [['me', '#ts-card'], ['me', '#theme-card'], ['work', '#pt-card'], ['work', '#rwset-card'], ['biz', '#cal-box']]) {
+      assert.deepStrictEqual(await pg.$$eval('#settings-body .set-chip', (bs) => bs.map((b) => b.textContent.trim())), ['This computer', 'Dispatching', 'Map', 'Business'], 'the groups (no Owner group for desirae)');
+      for (const [g, card] of [['me', '#ts-card'], ['me', '#theme-card'], ['work', '#pt-card'], ['map', '#rwset-card'], ['map', '[data-map-traffic]'], ['biz', '#cal-box']]) {
         assert.ok(await pg.evaluate(([gg, c]) => !!document.querySelector(`#sg-${gg} ${c}`), [g, card]), `${card} is under ${g}`);
       }
       await pg.click('[data-act=set-jump][data-g=biz]');
@@ -2018,7 +2021,9 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('#rwset-card [data-act=rw-settings][data-rwtab=past]');
       await pg.waitForFunction(() => S.tab === 'map');
       await pg.waitForTimeout(300);
-      assert.ok((await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.got)).some((m) => m && m.type === 'ec-open-settings' && m.tab === 'past'), 'asks Route Watcher to open Past routes');
+      const told = await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.got);
+      assert.ok(told.some((m) => m && m.type === 'ec-open-settings' && m.tab === 'past'), 'asks Route Watcher to open Past routes');
+      assert.ok(told.some((m) => m && m.type === 'ec-has-settings'), 'tells Route Watcher it can hide its gear');
       // No Route Helper button on job cards or New dispatch: Group Chat and Send to driver in words again
       assert.strictEqual(await pg.locator('[data-act=rh-add], [data-act=nd-rh], .emo-row').count(), 0, 'no Route Helper button');
       assert.strictEqual(await pg.locator('#panel-rp, #rp-frame').count(), 0, 'no Route Planner');
