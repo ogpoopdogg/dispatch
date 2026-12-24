@@ -264,6 +264,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     assert.ok(await page.evaluate(() => { const h = document.querySelector('.app-head').getBoundingClientRect(), sh = document.querySelector('#sheet .sheet').getBoundingClientRect(); return sh.top >= h.bottom - 1; }), 'Messages opens below the numbers bar');
     await page.waitForTimeout(600); // the sheet has slid up
     assert.ok(await page.evaluate(() => { const nav = document.querySelector('.tabbar').getBoundingClientRect(), sh = document.querySelector('#sheet .sheet').getBoundingClientRect(); return getComputedStyle(document.querySelector('.tabbar')).display !== 'none' && sh.bottom <= nav.top + 1 && !document.querySelector('.tabbar').inert; }), 'the bottom bar stays under Messages');
+    // The lit tile is wider than its word, with room on each side, and the word sits inside it (Justin, 2026-12-24)
+    assert.ok(await page.evaluate(() => { const b = document.getElementById('msg-btn'), r = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents([...b.childNodes].find((x) => x.nodeType === 3 && /Messages/.test(x.textContent))); const t = [...rg.getClientRects()].reduce((a, x) => ({ l: Math.min(a.l, x.left), r: Math.max(a.r, x.right), b: Math.max(a.b, x.bottom) }), { l: 1e9, r: -1e9, b: -1e9 }); return t.l - (r.left + 2) >= 5 && (r.right - 2) - t.r >= 5 && (r.bottom - 3) - t.b >= 2; }), 'Messages fits in its tile');
     await shot(page, 'messages-bottom-bar');
     await page.click('.tabbar [data-tab=done]');
     await page.waitForFunction(() => document.getElementById('sheet').hidden && !document.getElementById('panel-done').hidden);
