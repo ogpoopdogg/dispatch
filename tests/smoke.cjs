@@ -1926,7 +1926,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
       const pg = pm.page;
       let rwLoads = 0;
-      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => { rwLoads++; r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>RW</title><body style="margin:0;background:#123">Route Watcher</body>' }); });
+      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => { rwLoads++; r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>RW</title><body style="margin:0;background:#123">Route Watcher<script>addEventListener("message",function(e){if(e.data&&e.data.type==="ec-wake"&&!window.mute)parent.postMessage({type:"ec-painted"},"*")})</script></body>' }); });
       await pg.waitForSelector('#view-app:not([hidden]) .qrow');
       // A few seconds after signing in it opens in the background, invisible, so Map shows it with no loading
       await pg.waitForSelector('#panel-rw.rw-away #rw-frame', { state: 'attached', timeout: 8000 });
@@ -1954,9 +1954,18 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       const fr0 = pg.frames().find((f) => /RouteWatcher/.test(f.url()));
       assert.strictEqual(await fr0.evaluate(() => innerWidth), 390, 'its page still sees its full width');
       assert.ok(await pg.isVisible('#panel-done h1, #panel-done .page-head, #panel-done'), 'Done shows');
-      await pg.click('.tabbar [data-tab=map]');
-      await pg.waitForSelector('#panel-rw:not([hidden])');
+      // Back to Map: Route Watcher stays covered until it says it has drawn itself fresh (the old picture never flashes)
+      const cover = await pg.evaluate(() => { document.querySelector('.tabbar [data-tab=map]').click(); return { wait: document.getElementById('panel-rw').classList.contains('rw-wait'), op: getComputedStyle(document.getElementById('rw-frame')).opacity }; });
+      assert.ok(cover.wait && cover.op === '0', `covered right after tapping Map: ${JSON.stringify(cover)}`);
+      await pg.waitForSelector('#panel-rw:not([hidden]):not(.rw-wait)', { timeout: 600 });
       assert.strictEqual(rwLoads, 1, 'kept open between tabs, not loaded again');
+      // A Route Watcher that never answers is shown anyway after 0.7 s
+      await pg.click('.tabbar [data-tab=done]');
+      await fr0.evaluate(() => { window.mute = true; });
+      await pg.click('.tabbar [data-tab=map]');
+      assert.ok(await pg.evaluate(() => document.getElementById('panel-rw').classList.contains('rw-wait')), 'covered while waiting');
+      await pg.waitForSelector('#panel-rw:not(.rw-wait)', { timeout: 1500 });
+      await fr0.evaluate(() => { window.mute = false; });
       // A computer: Route Watcher gets its own computer layout (1200 wide and 560 tall, its rule): it stays under the
       // top bar (the numbers never go out of sight), and on a short laptop screen it is drawn 560 tall and shrunk to fit
       const rwView = async () => {
