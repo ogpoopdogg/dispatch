@@ -52,7 +52,7 @@ async function open(browser, base, fake, init) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   if (init) await page.addInitScript(init);
-  await page.addInitScript((f) => { window.__FAKE = f; try { localStorage.clear(); } catch (e) { /* */ } }, fake);
+  await page.addInitScript((f) => { window.__FAKE = f; try { localStorage.clear(); if (f.cache) localStorage.setItem('ecd_cache', JSON.stringify(f.cache)); } catch (e) { /* */ } }, fake);
   let served = false;
   await page.route(/gstatic\.com\/firebasejs/, (r) => { const body = served ? '' : FAKE; served = true; r.fulfill({ contentType: 'text/javascript', body }); });
   await page.route(/googleapis\.com|gstatic\.com\/(?!firebasejs)/, (r) => r.abort());
@@ -1917,6 +1917,21 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await pg.click('.toast:has-text("#1190 deleted") button:has-text("Undo")');
       await pg.waitForFunction(() => (window.__fakeDb.get('requests/r4') || {}).status === 'dispatched');
       await pg.waitForSelector('#done-list .row[data-id=r4]');
+      assert.deepStrictEqual(pm.errors, []);
+      await pg.close();
+    }
+    // Map tapped while the app shows the saved queue and the sign-in is still on its way (slow signal): Route Watcher,
+    // never the old Dispatch map (Justin, 2026-12-25); still Route Watcher once the sign-in arrives
+    {
+      const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA, authDelay: 2500, cache: { uid: 'staff1', email: 'justin@ec.com', pending: {} } });
+      const pg = pm.page;
+      await pg.waitForSelector('#view-app:not([hidden])');
+      assert.strictEqual(await pg.evaluate(() => !!S.user), false, 'not signed in yet');
+      await pg.click('.tabbar [data-tab=map]');
+      assert.ok(await pg.evaluate(() => document.getElementById('panel-map').hidden && !document.getElementById('panel-rw').hidden), 'Map before the sign-in: Route Watcher, not the old map');
+      await pg.waitForFunction(() => !!S.user, null, { timeout: 8000 });
+      await pg.waitForTimeout(300);
+      assert.ok(await pg.evaluate(() => document.getElementById('panel-map').hidden && !document.getElementById('panel-rw').hidden && mt.poll === 0), 'still Route Watcher after the sign-in');
       assert.deepStrictEqual(pm.errors, []);
       await pg.close();
     }
