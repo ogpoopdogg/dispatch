@@ -3625,7 +3625,7 @@ async function handleUser(user) {
   if (known) Object.assign(S, { done: {}, cancelled: {}, removed: {} });
   else { pendingRaw = {}; Object.assign(S, { pending: {}, done: {}, cancelled: {}, removed: {}, loaded: false, fromCache: false }); }
   refreshAlarm();
-  if (!user) { clearCache(); show('auth'); applyWakeLock(); updateSoundUi(); return; }
+  if (!user) { savedWho = null; clearCache(); show('auth'); applyWakeLock(); updateSoundUi(); return; }
   if (known) openApp(user);
   else show('loading');
   // Only these four may use Dispatch (Justin, 2026-12-21), even if the staff list has others
@@ -3659,13 +3659,18 @@ function openApp(user) {
   applyWakeLock();
   updateSoundUi();
   renderAll();
+  // Map was tapped before the sign-in was known: pick the right map again now (see rwWho)
+  if (S.tab === 'map') switchTab('map');
 }
-// Draw the saved queue right away, before Firebase has loaded
+// Draw the saved queue right away, before Firebase has loaded. savedWho = the account it was saved for, used until
+// Firebase has said who is signed in (the Map button needs to know: see rwWho)
+let savedWho = null;
 (function showSavedQueue() {
   const cache = readCache();
   if (!cache || !cache.uid) return;
   pendingRaw = cache.pending || {};
   Object.assign(S, { pending: pendingRaw, loaded: true, fromCache: true });
+  savedWho = { uid: String(cache.uid), email: String(cache.email || '').trim().toLowerCase() };
   show('app');
   $('#hdr-sub').textContent = staffName(cache.email);
 }());
@@ -4597,7 +4602,14 @@ const RW_URL = 'https://app.eandccourier.ca/RouteWatcher/index.html?in=dispatch'
 const RW_ALONE_URL = 'https://app.eandccourier.ca/RouteWatcher/index.html';
 const RW_APK_MIN = 391;
 function rwOldApp() { return !!CAP && (window.__ecdBuilt || 0) < RW_APK_MIN; } // a phone app built before build 391
-const rwOn = () => !!S.user && (!rwOldApp() || isMaster());
+/* Who is signed in, for the Map button. The app shows the saved queue before Firebase has said who is signed in (a few
+   seconds on a slow phone signal), and Map tapped in that time used to show the old Dispatch map, because nobody was
+   signed in yet (Justin, 2026-12-25). Until Firebase answers, the account the saved queue belongs to is used. */
+function rwWho() {
+  if (S.user) return { uid: String(S.user.uid || ''), email: String(S.user.email || '').trim().toLowerCase() };
+  return savedWho || { uid: '', email: '' };
+}
+const rwOn = () => { const w = rwWho(); return !!w.uid && (!rwOldApp() || w.email === MASTER_EMAIL); };
 let rwFrame = null, rwFor = '';
 /* Route Watcher shows its computer layout only when its page is at least 1200 wide AND 560 tall (its own
    rule). Inside this app on a laptop the top bar and the bottom buttons left it under 560 tall, so it showed
@@ -4726,7 +4738,7 @@ addEventListener('message', (e) => {
 function rwLoad() {
   const panel = $('#panel-rw');
   if (!panel) return;
-  const who = String((S.user && S.user.uid) || '');
+  const who = rwWho().uid;
   if (rwFrame && rwFor !== who) rwReset(); // another account signed in on this device: start Route Watcher fresh
   if (rwFrame) return;
   if (panel.hidden) { panel.classList.add('rw-away'); panel.hidden = false; } // loading in the background: full size, invisible

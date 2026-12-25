@@ -78,7 +78,7 @@
   });
   const auth = {
     get currentUser() { return current; },
-    onAuthStateChanged(cb) { authListeners.push(cb); setTimeout(() => cb(current), 0); return () => {}; },
+    onAuthStateChanged(cb) { authListeners.push(cb); setTimeout(() => cb(current), F.authDelay || 0); return () => {}; }, // authDelay: a slow sign-in
     signInWithEmailAndPassword: () => Promise.reject(Object.assign(new Error('wrong'), { code: 'auth/invalid-credential' })),
     createUserWithEmailAndPassword: () => Promise.reject(Object.assign(new Error('no'), { code: 'auth/operation-not-allowed' })),
     signInWithPopup: () => Promise.reject(Object.assign(new Error('closed'), { code: 'auth/popup-closed-by-user' })),
