@@ -1930,6 +1930,10 @@ body.mic-ok .sheet.big #nd-text.nd-preview{padding-right:48px;min-height:84px}
    and the bottom bar, full width on phones and computers, exactly as it looks on its own */
 .rw-panel{position:fixed;left:0;right:0;overflow:hidden;top:var(--rw-top,110px);bottom:calc(var(--nav-h) + var(--safe-b) + var(--dock-h,0px));z-index:20;background:#090a10}
 .rw-panel iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:transparent}
+/* Coming back to Map: Route Watcher stays covered (dark) until it has drawn itself fresh, so the picture it had the last time
+   Map was open never flashes first (Justin, 2026-12-25). See rwSet / ec-painted. */
+.rw-panel iframe{transition:opacity 160ms ease-out}
+.rw-panel.rw-wait iframe{opacity:0;transition:none}
 .rw-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#a7a59e;font-size:14px}
 .rw-msg[hidden]{display:none}
 body.rw-up .mic-fab,body.rw-up .mic-hear{display:none!important}
@@ -4625,12 +4629,28 @@ function rwSet(show) {
   /* Once open, Route Watcher keeps its full size while other tabs are used: it is only made invisible. Hidden
      the usual way (display:none) its page saw a 0 x 0 window and laid its driver cards out for that, so coming
      back to Map showed them in a narrow column until it redrew them (Justin, 2026-12-20, about 30 s). */
-  if (!show) { if (rwFrame) panel.classList.add('rw-away'); else panel.hidden = true; return; }
+  if (!show) { rwPainted(); if (rwFrame) panel.classList.add('rw-away'); else panel.hidden = true; return; }
+  /* Coming back to Map with Route Watcher already open: while it was out of sight the phone stopped drawing it, so the
+     first thing shown was the picture from the last time Map was open (old map, vans in old spots), then the fresh one
+     (Justin, 2026-12-25). It stays covered until Route Watcher says it has drawn itself again (ec-painted), or 0.7 s. */
+  const back = !!rwFrame && panel.classList.contains('rw-away') && !!$('#rw-msg') && $('#rw-msg').hidden;
   panel.hidden = false;
+  if (back) rwWaitPaint(panel);
   panel.classList.remove('rw-away');
   rwPlace();
   rwLoad();
   rwTell({ type: 'ec-wake' }); // asleep after 5 minutes with no touch inside it: awake (fresh vans) the moment Map opens
+}
+let rwWaitTimer = 0;
+function rwWaitPaint(panel) {
+  panel.classList.add('rw-wait');
+  clearTimeout(rwWaitTimer);
+  rwWaitTimer = setTimeout(rwPainted, 700); // an older Route Watcher that never answers: show it anyway
+}
+function rwPainted() {
+  clearTimeout(rwWaitTimer);
+  const panel = $('#panel-rw');
+  if (panel) panel.classList.remove('rw-wait');
 }
 /* Settings > Map tab: Route Watcher's own settings (map look, van colours, past routes) open from Dispatch's Settings, so
    there is one Settings (Justin, 2026-12-24); Route Watcher hides its gear inside this app. Opens Map, then asks Route
@@ -4685,6 +4705,13 @@ addEventListener('message', (e) => {
   rwMapDark = d.dark;
   try { localStorage.setItem('ecd_rw_map_dark', txt); } catch (er) { /* private mode: kept until the app closes */ }
   if (sp.map) spStyleMap();
+});
+// Route Watcher has drawn itself fresh after Map was opened again: show it (see rwSet)
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || typeof d !== 'object' || d.type !== 'ec-painted') return;
+  if (!rwFrame || e.source !== rwFrame.contentWindow) return;
+  rwPainted();
 });
 addEventListener('message', (e) => {
   const d = e.data;
