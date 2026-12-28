@@ -3157,10 +3157,13 @@ function playChime(kind) {
 function buzz(pattern) { if (S.settings.vibrate && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) { /* ignore */ } } }
 
 let wakeLock = null;
+/* Route Watcher (Map) says when a van is being followed: the screen then stays on, whatever Settings says
+   (Justin, 2026-12-28: no sleep at all while following). It asks for this itself too; this is the sure way, from the top page. */
+let rwAwake = false;
 async function applyWakeLock() {
   if (!('wakeLock' in navigator)) return;
   try {
-    if (S.settings.wake && document.visibilityState === 'visible' && S.user && !$('#view-app').hidden) {
+    if ((S.settings.wake || rwAwake) && document.visibilityState === 'visible' && S.user && !$('#view-app').hidden) {
       if (!wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
     } else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch (e) { wakeLock = null; }
@@ -4725,6 +4728,14 @@ addEventListener('message', (e) => {
   if (!rwFrame || e.source !== rwFrame.contentWindow) return;
   rwPainted();
 });
+// Route Watcher: a van is being followed (on: true) or not any more: keep the screen on meanwhile
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || typeof d !== 'object' || d.type !== 'ec-keep-awake') return;
+  if (!rwFrame || e.source !== rwFrame.contentWindow) return;
+  rwAwake = !!d.on;
+  applyWakeLock();
+});
 addEventListener('message', (e) => {
   const d = e.data;
   if (!d || typeof d !== 'object' || d.type !== 'ec-open-job' || typeof d.id !== 'string') return;
@@ -4749,7 +4760,7 @@ function rwLoad() {
   rwFrame = document.createElement('iframe');
   rwFrame.id = 'rw-frame';
   rwFrame.title = 'Route Watcher';
-  rwFrame.setAttribute('allow', 'geolocation; clipboard-write; fullscreen');
+  rwFrame.setAttribute('allow', 'geolocation; clipboard-write; fullscreen; screen-wake-lock');
   rwFrame.addEventListener('load', () => {
     msg.hidden = true; framesTheme(); rwPickups(true);
     rwTell({ type: 'ec-has-settings' }); // Settings > Map has Route Watcher's settings buttons: it can hide its own gear
@@ -4768,6 +4779,7 @@ function rwLoad() {
 function rwReset() {
   if (rwFrame) rwFrame.remove();
   rwFrame = null; rwFor = '';
+  if (rwAwake) { rwAwake = false; applyWakeLock(); }
   const panel = $('#panel-rw');
   if (panel && !document.body.classList.contains('rw-up')) { panel.hidden = true; panel.classList.remove('rw-away'); }
 }
