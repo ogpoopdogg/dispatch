@@ -2074,11 +2074,13 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       }
       await pg.click('[data-act=set-jump][data-g=biz]');
       await pg.waitForFunction(() => Math.abs(document.getElementById('sg-biz').getBoundingClientRect().top - (document.querySelector('.set-nav').getBoundingClientRect().bottom)) < 80);
-      await pg.click('#rwset-card [data-act=rw-settings][data-rwtab=past]');
+      // Past routes is no longer in Settings (Justin, 2026-12-30: hold Show Routes on the map instead)
+      assert.strictEqual(await pg.locator('#rwset-card [data-rwtab=past]').count(), 0, 'no Past routes button in Settings');
+      await pg.click('#rwset-card [data-act=rw-settings][data-rwtab=vehicles]');
       await pg.waitForFunction(() => S.tab === 'map');
       await pg.waitForTimeout(300);
       const told = await pg.frameLocator('#rw-frame').locator('body').evaluate(() => window.got);
-      assert.ok(told.some((m) => m && m.type === 'ec-open-settings' && m.tab === 'past'), 'asks Route Watcher to open Past routes');
+      assert.ok(told.some((m) => m && m.type === 'ec-open-settings' && m.tab === 'vehicles'), 'asks Route Watcher to open Vans & GPS');
       assert.ok(told.some((m) => m && m.type === 'ec-has-settings'), 'tells Route Watcher it can hide its gear');
       // No Route Helper button on job cards or New dispatch: Group Chat and Send to driver in words again
       assert.strictEqual(await pg.locator('[data-act=rh-add], [data-act=nd-rh], .emo-row').count(), 0, 'no Route Helper button');

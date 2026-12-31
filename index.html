@@ -4676,8 +4676,8 @@ function rwSettingsCard() {
   if (!rwOn()) return '';
   return `<section class="card" id="rwset-card">
       <h2>${icon('pin')}Map tab</h2>
-      <p class="card-note">The Map tab\u2019s own settings. Van icons and map style are just for you. Van colours and past routes are shared.</p>
-      <div class="set-rw-btns">${[['view', 'Map & icons'], ['vehicles', 'Vans & GPS'], ['past', 'Past routes']].map(([t, l]) => `<button class="btn btn-secondary" type="button" data-act="rw-settings" data-rwtab="${t}">${l}</button>`).join('')}</div>
+      <p class="card-note">The Map tab\u2019s own settings. Van icons and map style are just for you. Van colours are shared. Past routes: hold the Show Routes button on the map.</p>
+      <div class="set-rw-btns">${[['view', 'Map & icons'], ['vehicles', 'Vans & GPS']].map(([t, l]) => `<button class="btn btn-secondary" type="button" data-act="rw-settings" data-rwtab="${t}">${l}</button>`).join('')}</div>
     </section>`;
 }
 function rwOpenSettings(tab) {
