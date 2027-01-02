@@ -1941,7 +1941,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       const pm = await open(browser, base, { user: { uid: 'staff1', email: 'justin@ec.com' }, data: DATA });
       const pg = pm.page;
       let rwLoads = 0;
-      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => { rwLoads++; r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>RW</title><body style="margin:0;background:#123">Route Watcher<script>addEventListener("message",function(e){if(e.data&&e.data.type==="ec-wake"&&!window.mute)parent.postMessage({type:"ec-painted"},"*")})</script></body>' }); });
+      await pg.route(/app\.eandccourier\.ca\/RouteWatcher\//, (r) => { rwLoads++; r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>RW</title><body style="margin:0;background:#123">Route Watcher<script>window.said=[];addEventListener("message",function(e){if(e.data&&e.data.type)said.push(e.data.type);if(e.data&&e.data.type==="ec-wake"&&!window.mute)parent.postMessage({type:"ec-painted"},"*")})</script></body>' }); });
       await pg.waitForSelector('#view-app:not([hidden]) .qrow');
       // A few seconds after signing in it opens in the background, invisible, so Map shows it with no loading
       await pg.waitForSelector('#panel-rw.rw-away #rw-frame', { state: 'attached', timeout: 8000 });
@@ -1952,7 +1952,10 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       assert.ok(await pg.evaluate(() => document.getElementById('rw-msg').hidden), 'Map: no "Opening Route Watcher" message');
       assert.strictEqual(rwLoads, 1, 'not loaded again for Map');
       await pg.waitForSelector('#panel-rw:not([hidden]) #rw-frame');
-      assert.strictEqual(await pg.getAttribute('#rw-frame', 'src'), 'https://app.eandccourier.ca/RouteWatcher/index.html?in=dispatch', 'Route Watcher is told it is inside Dispatch');
+      // opened in the background: bg=1 = no Google map or GPS asking until Map shows (Justin, 2027-01-02: save calls)
+      assert.strictEqual(await pg.getAttribute('#rw-frame', 'src'), 'https://app.eandccourier.ca/RouteWatcher/index.html?in=dispatch&bg=1', 'Route Watcher is told it is inside Dispatch, opened in the background');
+      const saidIn = () => pg.frames().find((f) => /RouteWatcher/.test(f.url())).evaluate(() => window.said.slice());
+      assert.ok((await saidIn()).includes('ec-wake'), 'Map shown: Route Watcher woken (builds its map now)');
       await pg.waitForSelector('#rw-msg[hidden]', { state: 'attached' });
       assert.ok(await pg.evaluate(() => document.getElementById('panel-map').hidden), 'the old Map page stays hidden');
       assert.strictEqual(await pg.evaluate(() => mt.poll), 0, 'the old map does not poll GPS');
@@ -1962,6 +1965,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
       await shot(pg, 'map-routewatcher');
       await pg.click('.tabbar [data-tab=done]');
       await pg.waitForSelector('#panel-rw.rw-away', { state: 'attached' });
+      await pg.waitForTimeout(100);
+      assert.strictEqual((await saidIn()).slice(-1)[0], 'ec-away', 'Map left: Route Watcher told at once (stops asking for GPS)');
       // Another tab: Route Watcher is invisible and can't be tapped, but keeps its size (with display:none its page
       // saw a 0 x 0 window and laid its driver cards out in a narrow column, still there on coming back)
       const away = await pg.evaluate(() => { const p = document.getElementById('panel-rw'), f = document.getElementById('rw-frame'); return { vis: getComputedStyle(p).visibility, w: f.getBoundingClientRect().width, h: f.getBoundingClientRect().height, done: !document.getElementById('panel-done').hidden }; });
