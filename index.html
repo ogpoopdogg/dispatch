@@ -4645,7 +4645,9 @@ function rwSet(show) {
   /* Once open, Route Watcher keeps its full size while other tabs are used: it is only made invisible. Hidden
      the usual way (display:none) its page saw a 0 x 0 window and laid its driver cards out for that, so coming
      back to Map showed them in a narrow column until it redrew them (Justin, 2026-12-20, about 30 s). */
-  if (!show) { rwPainted(); if (rwFrame) panel.classList.add('rw-away'); else panel.hidden = true; return; }
+  /* Leaving Map: Route Watcher stops asking for GPS at once (ec-away) instead of 5 minutes later when its own sleep
+     starts; its live data stays connected, so coming back still shows fresh vans (Justin, 2027-01-02: save calls). */
+  if (!show) { rwPainted(); if (rwFrame) { panel.classList.add('rw-away'); rwTell({ type: 'ec-away' }); } else panel.hidden = true; return; }
   /* Coming back to Map with Route Watcher already open: while it was out of sight the phone stopped drawing it, so the
      first thing shown was the picture from the last time Map was open (old map, vans in old spots), then the fresh one
      (Justin, 2026-12-25). It stays covered until Route Watcher says it has drawn itself again (ec-painted), or 0.7 s. */
@@ -4764,6 +4766,8 @@ function rwLoad() {
   rwFrame.setAttribute('allow', 'geolocation; clipboard-write; fullscreen; screen-wake-lock');
   rwFrame.addEventListener('load', () => {
     msg.hidden = true; framesTheme(); rwPickups(true);
+    // opened in the background: it waits with its Google map and GPS until Map shows; Map tapped while it was opening: go now
+    rwTell({ type: document.body.classList.contains('rw-up') ? 'ec-wake' : 'ec-away' });
     rwTell({ type: 'ec-has-settings' }); // Settings > Map has Route Watcher's settings buttons: it can hide its own gear
     if (rwSetWant) { rwTell({ type: 'ec-open-settings', tab: rwSetWant }); rwSetWant = ''; }
   });
@@ -4773,7 +4777,10 @@ function rwLoad() {
     if (rwFrame !== f || msg.hidden) return;
     msg.innerHTML = `<span>Route Watcher hasn\u2019t opened. Check the internet.</span><span class="btn-row"><button class="btn btn-secondary sm" type="button" data-act="rw-reload">Try again</button><a class="btn btn-secondary sm" href="${RW_ALONE_URL}" target="_blank" rel="noopener">Open it on its own</a></span>`;
   }, 25000);
-  rwFrame.src = RW_URL;
+  /* Opened in the background (a few seconds after sign-in, Map not showing): bg=1 tells Route Watcher not to load its
+     Google map (a paid map load) or ask for GPS until Map is first shown (Justin, 2027-01-02). It is still signed in and
+     its data is ready, so Map opens quickly; only the map itself draws then. */
+  rwFrame.src = RW_URL + (document.body.classList.contains('rw-up') ? '' : '&bg=1');
   panel.insertBefore(rwFrame, msg);
   rwPlace();
 }
